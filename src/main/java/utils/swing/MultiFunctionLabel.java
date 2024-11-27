@@ -1,5 +1,6 @@
 package utils.swing;
 
+import org.apache.commons.lang3.StringUtils;
 import utils.callbacks.ActualTimeControlCallBack;
 import utils.callbacks.DumpLayoutCallBack;
 
@@ -8,11 +9,13 @@ import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
-import java.util.*;
+import java.util.ArrayList;
 import java.util.List;
 
 public class MultiFunctionLabel extends JLabel {
-
+    public static final String DEFAULT_TIP_MESSAGE = "可以将单个图片或控件树json文件拖动到此处";
+    public static final String STREAM_INIT_TIP_MESSAGE = "画面初始化中,请等待...";
+    public static final String STREAM_READY_TIP_MESSAGE = "视频流准备完成,如无画面请点击电源键按钮";
     private BufferedImage image;
     private ActualTimeControlCallBack actualTimeControlCallBack;
     private DumpLayoutCallBack dumpLayoutCallBack;
@@ -20,6 +23,12 @@ public class MultiFunctionLabel extends JLabel {
     private Dimension currentSize = new Dimension();
     private List<Rectangle> rectangles = new ArrayList<>();
     private Rectangle scaleRectangle;
+    private String tipMessage = "";
+
+    public void setTipMessage(String tipMessage) {
+        this.tipMessage = tipMessage;
+        repaint();
+    }
 
     public boolean isScreenCapturingMode() {
         return screenCapturingMode;
@@ -34,6 +43,7 @@ public class MultiFunctionLabel extends JLabel {
     }
 
     public void setImage(BufferedImage image) {
+        tipMessage = image == null ? DEFAULT_TIP_MESSAGE : "";
         this.image = image;
         repaint();
     }
@@ -125,6 +135,19 @@ public class MultiFunctionLabel extends JLabel {
                     g2.drawRoundRect(scaleRectangle.x, scaleRectangle.y, scaleRectangle.width, scaleRectangle.height, 5, 5);
                 }
             }
+        }
+        if (StringUtils.isNotEmpty(tipMessage)) {
+            FontMetrics metrics = g.getFontMetrics();
+            int stringWidth = metrics.stringWidth(tipMessage);
+            int height = metrics.getHeight();
+            int x = (getWidth() - stringWidth) / 4;
+            int y = (getHeight() - height) / 2 + metrics.getAscent();
+
+            g.setFont(new Font(null, Font.PLAIN, 20));
+            g.setColor(Color.BLACK);
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g2.drawString(tipMessage, x, y);
         }
     }
 }
