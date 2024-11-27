@@ -21,6 +21,7 @@
               <gridbag weightx="0.0" weighty="1.0"/>
             </constraints>
             <properties>
+              <borderPainted value="true"/>
               <focusPainted value="false"/>
               <focusable value="true"/>
               <text value="进入投屏"/>
@@ -57,7 +58,7 @@
           </grid>
         </children>
       </grid>
-      <grid id="ae71e" layout-manager="GridBagLayout">
+      <grid id="ae71e" binding="layoutToolBar" layout-manager="GridBagLayout">
         <constraints>
           <grid row="1" column="0" row-span="1" col-span="3" vsize-policy="3" hsize-policy="3" anchor="0" fill="3" indent="0" use-parent-layout="false"/>
           <gridbag weightx="1.0" weighty="0.0"/>
@@ -65,33 +66,37 @@
         <properties/>
         <border type="none"/>
         <children>
-          <toolbar id="af4d2" binding="layoutToolBar">
+          <component id="52708" class="javax.swing.JLabel">
             <constraints>
-              <grid row="0" column="0" row-span="1" col-span="1" vsize-policy="0" hsize-policy="6" anchor="0" fill="3" indent="0" use-parent-layout="false">
-                <preferred-size width="-1" height="20"/>
-              </grid>
+              <grid row="0" column="1" row-span="1" col-span="1" vsize-policy="0" hsize-policy="0" anchor="0" fill="3" indent="0" use-parent-layout="false"/>
               <gridbag weightx="1.0" weighty="1.0"/>
             </constraints>
-            <properties/>
-            <border type="none"/>
-            <children>
-              <component id="6d05c" class="javax.swing.JToggleButton" binding="btnSeeWidget">
-                <constraints/>
-                <properties>
-                  <focusPainted value="false"/>
-                  <text value="控件查看"/>
-                </properties>
-              </component>
-              <component id="ecc72" class="javax.swing.JButton" binding="btnRefreshLayout">
-                <constraints/>
-                <properties>
-                  <borderPainted value="true"/>
-                  <focusPainted value="false"/>
-                  <text value="刷新控件"/>
-                </properties>
-              </component>
-            </children>
-          </toolbar>
+            <properties>
+              <text value=""/>
+            </properties>
+          </component>
+          <component id="6d05c" class="javax.swing.JToggleButton" binding="btnSeeWidget">
+            <constraints>
+              <grid row="1" column="0" row-span="1" col-span="1" vsize-policy="3" hsize-policy="3" anchor="8" fill="2" indent="0" use-parent-layout="false"/>
+              <gridbag weightx="0.0" weighty="1.0"/>
+            </constraints>
+            <properties>
+              <borderPainted value="true"/>
+              <focusPainted value="false"/>
+              <text value="控件查看"/>
+            </properties>
+          </component>
+          <component id="ecc72" class="javax.swing.JButton" binding="btnRefreshLayout">
+            <constraints>
+              <grid row="1" column="1" row-span="1" col-span="1" vsize-policy="3" hsize-policy="3" anchor="8" fill="2" indent="0" use-parent-layout="false"/>
+              <gridbag weightx="0.0" weighty="1.0"/>
+            </constraints>
+            <properties>
+              <borderPainted value="true"/>
+              <focusPainted value="false"/>
+              <text value="刷新控件"/>
+            </properties>
+          </component>
         </children>
       </grid>
       <splitpane id="ae2c2" binding="splitPanel">

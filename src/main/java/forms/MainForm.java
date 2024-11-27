@@ -25,14 +25,20 @@ import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreePath;
 import java.awt.*;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.Transferable;
+import java.awt.dnd.DnDConstants;
+import java.awt.dnd.DropTarget;
+import java.awt.dnd.DropTargetAdapter;
+import java.awt.dnd.DropTargetDropEvent;
 import java.awt.event.*;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferByte;
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.util.*;
 import java.util.List;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -78,7 +84,6 @@ public class MainForm extends JFrame {
     private JButton btnBack;
     private JPanel controlPanel;
     private JToggleButton btnSeeWidget;
-    private JToolBar layoutToolBar;
     private JPanel rightBarPanel;
     private JTree structureTree;
     private JTextField txtTreeSearch;
@@ -93,6 +98,7 @@ public class MainForm extends JFrame {
     private JSplitPane splitPanel;
     private JSplitPane layoutSplitPanel;
     private JMenuBar menuBar;
+    private JPanel layoutToolBar;
     private final JMenu menu = new JMenu("菜单");
     private JMenuItem menuItemInputLayout = new JMenuItem("导入Layout");
     private JMenuItem menuItemExportLayout = new JMenuItem("导出Layout");
@@ -115,6 +121,8 @@ public class MainForm extends JFrame {
         add(contentPanel);
         setTitle("HOScrcpy");
         initH265Decoder();
+        addDragFileListener();
+        multiFunctionLabel.setTipMessage(MultiFunctionLabel.DEFAULT_TIP_MESSAGE);
         controlPanel.setVisible(false);
         rightBarPanel.setVisible(false);
         btnRefreshLayout.setEnabled(false);
@@ -173,39 +181,10 @@ public class MainForm extends JFrame {
         isFirstTimeEnterScreenCapture = true;
         multiFunctionLabel.setRectangles(Collections.emptyList());
         multiFunctionLabel.setScreenCapturingMode(true);
+        multiFunctionLabel.setTipMessage(MultiFunctionLabel.STREAM_INIT_TIP_MESSAGE);
         Executors.newSingleThreadExecutor().submit(() -> {
-            hosRemoteDevice.startCaptureScreen(new ScreenCapCallback() {
-                @Override
-                public void onData(ByteBuffer byteBuffer) {
-                    try {
-                        decodeH264(byteBuffer.array());
-                    } catch (Exception ex) {
-                        Log.info(TAG, "decodeH264 error: " + ex);
-                    }
-                }
-
-                @Override
-                public void onException(Throwable throwable) {
-                    Log.error(TAG, "get h264 error", throwable);
-                    controlPanel.setVisible(false);
-                    if (!new Device(hosRemoteDevice.getSn()).isOnline()) {
-                        MessageUtil.showInfoMessage(String.format("%s设备连接已断开", hosRemoteDevice.getSn()));
-                    } else {
-                        MessageUtil.showInfoMessage("投屏失败:\n" + throwable);
-                    }
-                    hosRemoteDevice = null;
-                    multiFunctionLabel.setScreenCapturingMode(false);
-                }
-
-                @Override
-                public void onReady() {
-                    Log.info(TAG, "get h264 ready");
-                    multiFunctionLabel.setScreenCapturingMode(true);
-                    hosRemoteDevice.executeShellCommand("uinput -M -m 100 100 200 200 --trace", 2);
-                }
-            });
+            hosRemoteDevice.startCaptureScreen(newSoScreenCallBack, false);
         });
-
     }
 
 
@@ -412,6 +391,7 @@ public class MainForm extends JFrame {
             }
             multiFunctionLabel.setScreenCapturingMode(false);
             multiFunctionLabel.setImage(null);
+            multiFunctionLabel.setTipMessage(MultiFunctionLabel.DEFAULT_TIP_MESSAGE);
             multiFunctionLabel.setRectangles(Collections.emptyList());
             btnEnterScreenCapture.setText("进入投屏");
             rightBarPanel.setVisible(false);
@@ -421,7 +401,7 @@ public class MainForm extends JFrame {
         }
         Device device = (Device) cmbSn.getSelectedItem();
         if (device == null || !device.isOnline()) {
-            MessageUtil.showInfoMessage("设备不存在");
+            MessageUtil.showInfoMessage(MainForm.this, "设备不存在");
             return;
         }
         setTitle("HOScrcpy-" + device);
@@ -470,11 +450,11 @@ public class MainForm extends JFrame {
             Device device = (Device) cmbSn.getSelectedItem();
             if (device == null || !device.isOnline()) {
                 btnSeeWidget.setSelected(false);
-                MessageUtil.showInfoMessage("设备不存在");
+                MessageUtil.showInfoMessage(MainForm.this, "设备不存在");
                 return;
             }
             if (!device.isOnline()) {
-                MessageUtil.showInfoMessage(String.format("%s设备连接已断开", device.toString()));
+                MessageUtil.showInfoMessage(MainForm.this, String.format("%s设备连接已断开", device.toString()));
                 return;
             }
             btnEnterScreenCapture.setText("进入投屏");
@@ -489,7 +469,7 @@ public class MainForm extends JFrame {
                     });
                     future.get(8, TimeUnit.SECONDS);
                 } catch (Exception ex) {
-                    MessageUtil.showInfoMessage("结构树获取失败");
+                    MessageUtil.showInfoMessage(MainForm.this, "结构树获取失败");
                     return;
                 } finally {
                     btnSeeWidget.setEnabled(true);
@@ -502,7 +482,7 @@ public class MainForm extends JFrame {
                 btnRefreshLayout.setEnabled(false);
                 btnSeeWidget.setEnabled(true);
                 btnSeeWidget.setSelected(false);
-                MessageUtil.showInfoMessage("结构树获取失败,请重试");
+                MessageUtil.showInfoMessage(MainForm.this, "结构树获取失败,请重试");
                 return;
             }
             // 切换面板
@@ -542,7 +522,7 @@ public class MainForm extends JFrame {
                 setSize((int) resultWidth + 20, getSize().height);
             }
             if (!hosRemoteDevice.isOnline()) {
-                MessageUtil.showInfoMessage(String.format("%s设备连接已断开", hosRemoteDevice.getSn()));
+                MessageUtil.showInfoMessage(MainForm.this, String.format("%s设备连接已断开", hosRemoteDevice.getSn()));
             }
         }
     };
@@ -552,11 +532,11 @@ public class MainForm extends JFrame {
         Device device = (Device) cmbSn.getSelectedItem();
         if (device == null || !device.isOnline()) {
             btnSeeWidget.setSelected(false);
-            MessageUtil.showInfoMessage("设备不存在");
+            MessageUtil.showInfoMessage(MainForm.this, "设备不存在");
             return;
         }
         if (!device.isOnline()) {
-            MessageUtil.showInfoMessage(String.format("%s设备连接已断开", device.toString()));
+            MessageUtil.showInfoMessage(MainForm.this, String.format("%s设备连接已断开", device.toString()));
             return;
         }
         btnEnterScreenCapture.setText("进入投屏");
@@ -569,7 +549,7 @@ public class MainForm extends JFrame {
                 });
                 future.get(8, TimeUnit.SECONDS);
             } catch (Exception ex) {
-                MessageUtil.showInfoMessage("结构树获取失败");
+                MessageUtil.showInfoMessage(MainForm.this, "结构树获取失败");
                 return;
             } finally {
                 btnSeeWidget.setEnabled(true);
@@ -582,7 +562,7 @@ public class MainForm extends JFrame {
             btnRefreshLayout.setEnabled(false);
             btnSeeWidget.setEnabled(true);
             btnSeeWidget.setSelected(false);
-            MessageUtil.showInfoMessage("结构树获取失败,请重试");
+            MessageUtil.showInfoMessage(MainForm.this, "结构树获取失败,请重试");
             return;
         }
 
@@ -711,6 +691,7 @@ public class MainForm extends JFrame {
         layoutJson = layout;
         JsonStructure jsonStructure = new GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(layout, JsonStructure.class);
         multiFunctionLabel.setImage(screenshot);
+        multiFunctionLabel.setTipMessage("");
         multiFunctionLabel.setRectangles(Collections.emptyList());
         if (StringUtils.isBlank((String) jsonStructure.getAttributes().getOrDefault("type", ""))) {
             jsonStructure.getAttributes().put("type", "Root");
@@ -813,7 +794,7 @@ public class MainForm extends JFrame {
 
     private boolean dumpLayoutByStream() {
         if (!hosRemoteDevice.isOnline()) {
-            MessageUtil.showInfoMessage(String.format("%s设备连接已断开", hosRemoteDevice.getSn()));
+            MessageUtil.showInfoMessage(MainForm.this, String.format("%s设备连接已断开", hosRemoteDevice.getSn()));
             return false;
         }
         try {
@@ -851,7 +832,7 @@ public class MainForm extends JFrame {
                     try {
                         JsonStructure jsonStructure = get();
                         if (jsonStructure == null) {
-                            MessageUtil.showInfoMessage("页面结构文件获取失败");
+                            MessageUtil.showInfoMessage(MainForm.this, "页面结构文件获取失败");
                             return;
                         }
                         multiFunctionLabel.setRectangles(Collections.emptyList());
@@ -869,7 +850,7 @@ public class MainForm extends JFrame {
 
                     } catch (Exception ex) {
                         Log.error(TAG, "can not dump layout", ex);
-                        MessageUtil.showInfoMessage("结构文件获取失败,请重试");
+                        MessageUtil.showInfoMessage(MainForm.this, "结构文件获取失败,请重试");
                     } finally {
                         contentPanel.setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
                     }
@@ -893,7 +874,7 @@ public class MainForm extends JFrame {
         TreeUtil.findTreeNodeByCondition(treeSearchResult, structureTreeRoot, lastTreeSearchConent, cmbFuzzyMatch.isSelected());
         if (treeSearchResult.isEmpty()) {
             lblCount.setText("0/0");
-            MessageUtil.showInfoMessage("没有此节点信息!");
+            MessageUtil.showInfoMessage(MainForm.this, "没有此节点信息!");
             return;
         }
         Object userObject = treeSearchResult.get(0).getUserObject();
@@ -957,11 +938,11 @@ public class MainForm extends JFrame {
             try {
                 jsonStructure = new GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(FileUtil.readFileContent(json), JsonStructure.class);
             } catch (Exception ex) {
-                MessageUtil.showInfoMessage("json文件结构不符合要求");
+                MessageUtil.showInfoMessage(MainForm.this, "json文件结构不符合要求");
                 return;
             }
             if (jsonStructure == null) {
-                MessageUtil.showInfoMessage("json文件解析为空");
+                MessageUtil.showInfoMessage(MainForm.this, "json文件解析为空");
                 return;
             }
             if (StringUtils.isBlank((String) jsonStructure.getAttributes().getOrDefault("type", ""))) {
@@ -988,14 +969,14 @@ public class MainForm extends JFrame {
             }
         } catch (Exception ex) {
             Log.error(TAG, "input custom file failed", ex);
-            MessageUtil.showInfoMessage("自定义文件输入解析失败");
+            MessageUtil.showInfoMessage(MainForm.this, "自定义文件输入解析失败");
         }
     };
 
     private final ActionListener menuItemExportLayoutListener = e -> {
         Device device = (Device) cmbSn.getSelectedItem();
         if (device == null) {
-            MessageUtil.showInfoMessage("设备不存在");
+            MessageUtil.showInfoMessage(MainForm.this, "设备不存在");
             return;
         }
         JFileChooser jFileChooser = new JFileChooser();
@@ -1025,7 +1006,7 @@ public class MainForm extends JFrame {
                     }
                 } else {
                     if (!device.isOnline()) {
-                        MessageUtil.showInfoMessage(String.format("%s设备连接已断开,无法导出", device.getSn()));
+                        MessageUtil.showInfoMessage(MainForm.this, String.format("%s设备连接已断开,无法导出", device.getSn()));
                         return;
                     }
                     // 判断当前设备是否进行过初始化
@@ -1040,7 +1021,7 @@ public class MainForm extends JFrame {
                     }
                     image = device.getScreenshot(null);
                     if (image == null) {
-                        MessageUtil.showInfoMessage("图片截取失败");
+                        MessageUtil.showInfoMessage(MainForm.this, "图片截取失败");
                         return;
                     }
                     try {
@@ -1051,10 +1032,10 @@ public class MainForm extends JFrame {
                 }
             });
             future.get(8, TimeUnit.SECONDS);
-            MessageUtil.showInfoMessage("导出成功");
+            MessageUtil.showInfoMessage(MainForm.this, "导出成功");
         } catch (Exception ex) {
             Log.error(TAG, "export layout fail", ex);
-            MessageUtil.showInfoMessage("导出失败");
+            MessageUtil.showInfoMessage(MainForm.this, "导出失败");
         }
     };
 
@@ -1068,4 +1049,200 @@ public class MainForm extends JFrame {
             updateWidgetInfoByClickPoint(point);
         }
     };
+
+    private final ScreenCapCallback newSoScreenCallBack = new ScreenCapCallback() {
+        @Override
+        public void onData(ByteBuffer byteBuffer) {
+            try {
+                decodeH264(byteBuffer.array());
+            } catch (Exception ex) {
+                Log.info(TAG, "decodeH264 error: " + ex);
+            }
+        }
+
+        @Override
+        public void onException(Throwable throwable) {
+            Log.error(TAG, "get h264 error", throwable);
+            if (throwable.getMessage().contains("can not find scrcpy pid")) {
+                Log.info(TAG, "use new so fail, try to use old so");
+                Executors.newSingleThreadExecutor().submit(() -> {
+                    hosRemoteDevice.stopCaptureScreen();
+                    hosRemoteDevice.startCaptureScreen(oldSoScreenCallBack, true);
+                });
+            } else {
+                if (!new Device(hosRemoteDevice.getSn()).isOnline()) {
+                    MessageUtil.showInfoMessage(MainForm.this, String.format("%s设备连接已断开", hosRemoteDevice.getSn()));
+                } else {
+                    MessageUtil.showInfoMessage(MainForm.this, "投屏失败:\n" + throwable);
+                }
+                hosRemoteDevice = null;
+                multiFunctionLabel.setScreenCapturingMode(false);
+                controlPanel.setVisible(false);
+            }
+        }
+
+        @Override
+        public void onReady() {
+            Log.info(TAG, "get h264 ready");
+            multiFunctionLabel.setScreenCapturingMode(true);
+            multiFunctionLabel.setTipMessage(MultiFunctionLabel.STREAM_READY_TIP_MESSAGE);
+            hosRemoteDevice.executeShellCommand("uinput -M -m 100 100 200 200 --trace", 2);
+        }
+    };
+
+    private final ScreenCapCallback oldSoScreenCallBack = new ScreenCapCallback() {
+        @Override
+        public void onData(ByteBuffer byteBuffer) {
+            try {
+                decodeH264(byteBuffer.array());
+            } catch (Exception ex) {
+                Log.info(TAG, "decodeH264 error: " + ex);
+            }
+        }
+
+        @Override
+        public void onException(Throwable throwable) {
+            Log.error(TAG, "get h264 error", throwable);
+            controlPanel.setVisible(false);
+            if (!new Device(hosRemoteDevice.getSn()).isOnline()) {
+                MessageUtil.showInfoMessage(MainForm.this, String.format("%s设备连接已断开", hosRemoteDevice.getSn()));
+            } else {
+                MessageUtil.showInfoMessage(MainForm.this, "投屏失败:\n" + throwable);
+            }
+            doActionWhenScreenCaptureError();
+        }
+
+        @Override
+        public void onReady() {
+            Log.info(TAG, "get h264 ready");
+            multiFunctionLabel.setScreenCapturingMode(true);
+            multiFunctionLabel.setTipMessage(MultiFunctionLabel.STREAM_READY_TIP_MESSAGE);
+            hosRemoteDevice.executeShellCommand("uinput -M -m 100 100 200 200 --trace", 2);
+        }
+    };
+
+    /**
+     * 为显示页面和控件树添加文件拖入事件
+     */
+    private void addDragFileListener() {
+        DropTargetAdapter structureTreeDragAdapter = new DropTargetAdapter() {
+            @Override
+            public void drop(DropTargetDropEvent dtde) {
+                if (multiFunctionLabel.isScreenCapturingMode()) {
+                    return;
+                }
+                try {
+                    Transferable tf = dtde.getTransferable();
+                    if (!tf.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                        dtde.rejectDrop();
+                        return;
+                    }
+                    dtde.acceptDrop(DnDConstants.ACTION_COPY_OR_MOVE);
+                    List transferData = (List) tf.getTransferData(DataFlavor.javaFileListFlavor);
+                    if (transferData.size() != 1) {
+                        MessageUtil.showInfoMessage(MainForm.this, "不支持多文件的拖入!");
+                        dtde.dropComplete(true);
+                        return;
+                    }
+                    File f = (File) transferData.get(0);
+                    if (!f.exists()) {
+                        MessageUtil.showInfoMessage(MainForm.this, "文件路径不存在");
+                        dtde.dropComplete(true);
+                        return;
+                    }
+                    if (!f.getName().endsWith(".jpeg") && !f.getName().endsWith(".png") && !f.getName().endsWith("jpg") && !f.getName().endsWith(".json")) {
+                        MessageUtil.showInfoMessage(MainForm.this, "只支持jpeg、png、jpg以及json文件的拖入");
+                        dtde.dropComplete(true);
+                        return;
+                    }
+                    File parentFolder = new File(f.getParent());
+                    String fileName = f.getName().substring(0, f.getName().lastIndexOf("."));
+                    if (f.getName().endsWith("json")) {
+                        loadJsonFile(f);
+                        // 尝试在json同目录下寻找同名图片自动进行加载
+                        List<File> imgs = new ArrayList<>();
+                        imgs.add(new File(parentFolder, fileName + ".jpeg"));
+                        imgs.add(new File(parentFolder, fileName + ".png"));
+                        imgs.add(new File(parentFolder, fileName + ".jpg"));
+                        for (File file : imgs) {
+                            if (file.exists()) {
+                                loadImageFile(file);
+                                break;
+                            }
+                        }
+                    } else {
+                        loadImageFile(f);
+                        // 尝试查找同名的json进行加载
+                        File jsonFile = new File(parentFolder, fileName + ".json");
+                        if (jsonFile.exists()) {
+                            loadJsonFile(jsonFile);
+                        }
+                    }
+                    dtde.dropComplete(true);
+                } catch (Exception ex) {
+                    Log.error(TAG, "structureTree add dragListener failed", ex);
+                }
+            }
+        };
+        new DropTarget(structureTree, DnDConstants.ACTION_COPY_OR_MOVE, structureTreeDragAdapter);
+        new DropTarget(multiFunctionLabel, DnDConstants.ACTION_COPY_OR_MOVE, structureTreeDragAdapter);
+    }
+
+    private void loadImageFile(File f) throws IOException {
+        if (multiFunctionLabel.isScreenCapturingMode()) {
+            return;
+        }
+        multiFunctionLabel.setRectangles(Collections.emptyList());
+        multiFunctionLabel.setImage(ImageIO.read(f));
+        multiFunctionLabel.updateUI();
+    }
+
+    /**
+     * 加载json文件并展开控件树面板进行展示
+     * @param f json文件
+     */
+    private void loadJsonFile(File f) {
+        JsonStructure jsonStructure = null;
+        try {
+            String layout = FileUtil.readFileContent(f);
+            jsonStructure = new GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(layout, JsonStructure.class);
+            layoutJson = layout;
+        } catch (Exception ex) {
+            MessageUtil.showInfoMessage(MainForm.this, "json文件结构不符合要求");
+            return;
+        }
+        if (jsonStructure == null) {
+            MessageUtil.showInfoMessage(MainForm.this, "json文件结构解析为空");
+            return;
+        }
+        if (StringUtils.isBlank(jsonStructure.getAttributes().getOrDefault("type", "").toString())) {
+            jsonStructure.getAttributes().put("type", "Root");
+        }
+        structureTreeRoot.removeAllChildren();
+        structureTreeRoot.setUserObject(jsonStructure);
+        structureTreeRoot.add(TreeUtil.convertJsonStructureToJTreeNode(jsonStructure));
+        DefaultTreeModel model = (DefaultTreeModel) structureTree.getModel();
+        model.nodeChanged(structureTreeRoot);
+        structureTree.setRootVisible(true);
+        structureTree.expandRow(0);
+        structureTree.setRootVisible(false);
+        structureTree.updateUI();
+        showRightBarPanel();
+    }
+
+    /**
+     * 投屏失败时的恢复动作
+     */
+    private void doActionWhenScreenCaptureError() {
+        hosRemoteDevice = null;
+        multiFunctionLabel.setScreenCapturingMode(false);
+        btnEnterScreenCapture.setText("进入投屏");
+        controlPanel.setVisible(false);
+        btnRefreshLayout.setEnabled(false);
+        btnSeeWidget.setSelected(false);
+        btnSeeWidget.setEnabled(true);
+        multiFunctionLabel.setImage(null);
+        multiFunctionLabel.setTipMessage(MultiFunctionLabel.DEFAULT_TIP_MESSAGE);
+        multiFunctionLabel.setRectangles(Collections.emptyList());
+    }
 }
