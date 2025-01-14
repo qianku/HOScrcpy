@@ -1,6 +1,7 @@
 package forms;
 
 import com.google.gson.GsonBuilder;
+import com.huawei.hosscrcpy.api.HosRemoteConfig;
 import com.huawei.hosscrcpy.api.HosRemoteDevice;
 import com.huawei.hosscrcpy.api.ScreenCapCallback;
 import org.apache.commons.lang3.StringUtils;
@@ -14,6 +15,7 @@ import org.bytedeco.javacpp.*;
 import utils.*;
 import utils.callbacks.ActualTimeControlCallBack;
 import utils.callbacks.DumpLayoutCallBack;
+import utils.callbacks.KeyBoardCallBack;
 import utils.entity.AutoDiscardQueue;
 import utils.entity.Device;
 import utils.entity.JsonStructure;
@@ -25,6 +27,7 @@ import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreePath;
 import java.awt.*;
+import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
 import java.awt.dnd.DnDConstants;
@@ -71,6 +74,7 @@ public class MainForm extends JFrame {
     private volatile boolean hadScreenSizeChange = false; // 检测当前屏幕分辨率是否变化
     private final HashMap<String, BufferedImage> imgMap = new HashMap<>();
     private String layoutJson = null;
+    private Point lastPressPoint = null; // 鼠标在屏幕上的最后一次点击位置
 
 
     private HosRemoteDevice hosRemoteDevice = null;
@@ -129,6 +133,7 @@ public class MainForm extends JFrame {
         widgetContentScrollPanel.getVerticalScrollBar().setUnitIncrement(30);
         multiFunctionLabel.setActualTimeControlCallBack(actualTimeControlCallBack);
         multiFunctionLabel.setDumpLayoutCallBack(dumpLayoutCallBack);
+        multiFunctionLabel.setKeyBoardCallBack(keyBoardCallBack);
         structureTree.addMouseListener(structureTreeMouseListener);
         btnRefreshDevice.addActionListener(btnRefreshDeviceListener);
         btnEnterScreenCapture.addActionListener(btnScreenCaptureListener);
@@ -176,14 +181,15 @@ public class MainForm extends JFrame {
     }
 
     private void startScreenCapture(String sn) {
-        hosRemoteDevice = new HosRemoteDevice(sn);
+        HosRemoteConfig config = new HosRemoteConfig(sn);
+        hosRemoteDevice = new HosRemoteDevice(config);
         hosRemoteDevice.stopCaptureScreen();
         isFirstTimeEnterScreenCapture = true;
         multiFunctionLabel.setRectangles(Collections.emptyList());
         multiFunctionLabel.setScreenCapturingMode(true);
         multiFunctionLabel.setTipMessage(MultiFunctionLabel.STREAM_INIT_TIP_MESSAGE);
         Executors.newSingleThreadExecutor().submit(() -> {
-            hosRemoteDevice.startCaptureScreen(newSoScreenCallBack, false);
+            hosRemoteDevice.startCaptureScreen(newSoScreenCallBack);
         });
     }
 
@@ -347,6 +353,7 @@ public class MainForm extends JFrame {
             if (actualClickPoint == null) {
                 return;
             }
+            lastPressPoint = actualClickPoint;
             hosRemoteDevice.onTouchDown(actualClickPoint.x, actualClickPoint.y);
         }
     };
@@ -1199,6 +1206,7 @@ public class MainForm extends JFrame {
 
     /**
      * 加载json文件并展开控件树面板进行展示
+     *
      * @param f json文件
      */
     private void loadJsonFile(File f) {
@@ -1245,4 +1253,64 @@ public class MainForm extends JFrame {
         multiFunctionLabel.setTipMessage(MultiFunctionLabel.DEFAULT_TIP_MESSAGE);
         multiFunctionLabel.setRectangles(Collections.emptyList());
     }
+
+    private final KeyBoardCallBack keyBoardCallBack = new KeyBoardCallBack() {
+        @Override
+        public void onKeyBoardDown(KeyEvent keyEvent, int keyCode, boolean isPressingShift) {
+            if (!multiFunctionLabel.isScreenCapturingMode() || hosRemoteDevice == null) {
+                return;
+            }
+            String cmd = String.format("uinput -K -d %d -u %d", keyCode, keyCode);
+            if (Character.isLetter(keyEvent.getKeyChar())) {
+                // 原始输入是大写的情况
+                if (KeyCodeUtil.isUpperLetter(keyEvent.getKeyChar())) {
+                    cmd = String.format("uinput -K -d 2047 -d %d -u %d -u 2047", keyCode, keyCode);
+                }
+            } else {
+                if (isPressingShift) {
+                    cmd = String.format("uinput -K -d 2047 -d %d -u %d -u 2047", keyCode, keyCode);
+                }
+            }
+            hosRemoteDevice.executeShellCommand(cmd, 5);
+        }
+
+        @Override
+        public void onPressPaste() {
+            if (!multiFunctionLabel.isScreenCapturingMode() || hosRemoteDevice == null) {
+                return;
+            }
+            multiFunctionLabel.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+            SwingWorker<Void, Void> swingWorker = new SwingWorker<Void, Void>() {
+                @Override
+                protected Void doInBackground() throws Exception {
+                    Clipboard clipboard = Toolkit.getDefaultToolkit().getSystemClipboard();
+                    // 检查粘贴板是否有内容
+                    if (!clipboard.isDataFlavorAvailable(DataFlavor.stringFlavor)) {
+                        return null;
+                    }
+                    try {
+                        String content = (String) clipboard.getData(DataFlavor.stringFlavor);
+                        if (StringUtils.isBlank(content)) {
+                            return null;
+                        }
+                        String cmd = String.format("uitest uinput inputText 100 100 '%s'", content);
+                        if (lastPressPoint != null) {
+                            cmd = String.format("uitest uiInput inputText %s %s '%s'", lastPressPoint.x, lastPressPoint.y, content);
+                        }
+                        hosRemoteDevice.executeShellCommand(cmd, 5);
+                    } catch (Exception ex) {
+                        Log.info(TAG, "get clipboard content fail : " + ex);
+                    }
+                    return null;
+                }
+
+                @Override
+                protected void done() {
+                    multiFunctionLabel.setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
+                }
+            };
+
+            swingWorker.execute();
+        }
+    };
 }

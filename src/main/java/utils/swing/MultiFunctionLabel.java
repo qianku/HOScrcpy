@@ -1,11 +1,15 @@
 package utils.swing;
 
 import org.apache.commons.lang3.StringUtils;
+import utils.KeyCodeUtil;
 import utils.callbacks.ActualTimeControlCallBack;
 import utils.callbacks.DumpLayoutCallBack;
+import utils.callbacks.KeyBoardCallBack;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
@@ -19,6 +23,7 @@ public class MultiFunctionLabel extends JLabel {
     private BufferedImage image;
     private ActualTimeControlCallBack actualTimeControlCallBack;
     private DumpLayoutCallBack dumpLayoutCallBack;
+    private KeyBoardCallBack keyBoardCallBack;
     private boolean screenCapturingMode = false;
     private Dimension currentSize = new Dimension();
     private List<Rectangle> rectangles = new ArrayList<>();
@@ -28,6 +33,10 @@ public class MultiFunctionLabel extends JLabel {
     public void setTipMessage(String tipMessage) {
         this.tipMessage = tipMessage;
         repaint();
+    }
+
+    public void setKeyBoardCallBack(KeyBoardCallBack keyBoardCallBack) {
+        this.keyBoardCallBack = keyBoardCallBack;
     }
 
     public boolean isScreenCapturingMode() {
@@ -76,6 +85,7 @@ public class MultiFunctionLabel extends JLabel {
         addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
+                requestFocus();
                 if (isScreenCapturingMode()) {
                     if (actualTimeControlCallBack != null) {
                         actualTimeControlCallBack.onMouseDown(e.getPoint(), MultiFunctionLabel.this);
@@ -103,6 +113,27 @@ public class MultiFunctionLabel extends JLabel {
                 if (screenCapturingMode && actualTimeControlCallBack != null) {
                     actualTimeControlCallBack.onMouseMove(e.getPoint(), MultiFunctionLabel.this);
                 }
+            }
+        });
+
+        addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent e) {
+                if (e.getKeyCode() == KeyEvent.VK_SHIFT || !screenCapturingMode
+                        || !KeyCodeUtil.isSupport(e) || keyBoardCallBack == null) {
+                    return;
+                }
+                if (KeyCodeUtil.isPasteAction(e)) {
+                    keyBoardCallBack.onPressPaste();
+                    return;
+                }
+
+                int keyCode = KeyCodeUtil.getKeyCode(e);
+                if (keyCode == -1) {
+                    return;
+                }
+                keyBoardCallBack.onKeyBoardDown(e, keyCode,
+                        e.getModifiers() == Event.SHIFT_MASK);
             }
         });
     }
