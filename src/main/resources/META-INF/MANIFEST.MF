@@ -1,24 +1,24 @@
 Manifest-Version: 1.0
 Main-Class: Main
-Class-Path: ffmpeg-platform-6.0-1.5.9.jar javacpp-1.5.9-windows-x86_64.j
- ar javacpp-1.5.9-linux-x86_64.jar ffmpeg-6.0-1.5.9-linux-ppc64le.jar ja
- vacpp-1.5.9.jar javacpp-1.5.9-android-arm.jar ffmpeg-6.0-1.5.9-android-
- arm64.jar javacpp-1.5.9-android-x86.jar javacpp-1.5.9-linux-arm64.jar f
- fmpeg-6.0-1.5.9-android-x86.jar ffmpeg-6.0-1.5.9-macosx-x86_64.jar java
- cpp-1.5.9-linux-armhf.jar ffmpeg-6.0-1.5.9-windows-x86.jar opencv-4.7.0
- -1.5.9.jar javacpp-1.5.9-ios-x86_64.jar javacpp-1.5.9-linux-ppc64le.jar
-  javacpp-platform-1.5.9.jar ffmpeg-6.0-1.5.9.jar ffmpeg-6.0-1.5.9-linux
- -armhf.jar librealsense-1.12.4-1.5.9.jar flycapture-2.13.3.31-1.5.9.jar
-  javacv-1.5.9.jar ffmpeg-6.0-1.5.9-linux-x86_64.jar ffmpeg-6.0-1.5.9-li
- nux-x86.jar javacpp-1.5.9-windows-x86.jar openblas-0.3.23-1.5.9.jar hos
- scrcpy-1.0.4-beta.jar javacpp-1.5.9-macosx-x86_64.jar ffmpeg-6.0-1.5.9-
- linux-arm64.jar javacpp-1.5.9-ios-arm64.jar leptonica-1.83.0-1.5.9.jar 
- librealsense2-2.53.1-1.5.9.jar javacpp-1.5.9-linux-x86.jar javacpp-1.5.
- 9-macosx-arm64.jar commons-lang3-3.12.0.jar ffmpeg-6.0-1.5.9-windows-x8
- 6_64.jar libdc1394-2.2.6-1.5.9.jar ffmpeg-6.0-1.5.9-macosx-arm64.jar li
- bfreenect2-0.2.0-1.5.9.jar ffmpeg-6.0-1.5.9-android-x86_64.jar ffmpeg-6
- .0-1.5.9-android-arm.jar artoolkitplus-2.3.1-1.5.9.jar javacpp-1.5.9-an
- droid-arm64.jar javacpp-1.5.9-android-x86_64.jar flatlaf-0.26.jar tesse
- ract-5.3.1-1.5.9.jar libfreenect-0.5.7-1.5.9.jar videoinput-0.200-1.5.9
+Class-Path: ffmpeg-6.0-1.5.9-macosx-arm64.jar ffmpeg-6.0-1.5.9-windows-x
+ 86_64.jar artoolkitplus-2.3.1-1.5.9.jar javacpp-1.5.9-linux-x86.jar ffm
+ peg-6.0-1.5.9-linux-x86_64.jar hosscrcpy-1.0.5-beta.jar libfreenect2-0.
+ 2.0-1.5.9.jar openblas-0.3.23-1.5.9.jar ffmpeg-6.0-1.5.9-android-x86_64
+ .jar javacpp-1.5.9-windows-x86.jar javacv-1.5.9.jar javacpp-1.5.9-andro
+ id-x86_64.jar ffmpeg-6.0-1.5.9-android-arm.jar tesseract-5.3.1-1.5.9.ja
+ r javacpp-platform-1.5.9.jar libdc1394-2.2.6-1.5.9.jar javacpp-1.5.9.ja
+ r javacpp-1.5.9-ios-arm64.jar ffmpeg-6.0-1.5.9-android-x86.jar javacpp-
+ 1.5.9-macosx-x86_64.jar ffmpeg-6.0-1.5.9-linux-ppc64le.jar videoinput-0
+ .200-1.5.9.jar javacpp-1.5.9-macosx-arm64.jar flycapture-2.13.3.31-1.5.
+ 9.jar libfreenect-0.5.7-1.5.9.jar librealsense2-2.53.1-1.5.9.jar javacp
+ p-1.5.9-android-arm64.jar opencv-4.7.0-1.5.9.jar leptonica-1.83.0-1.5.9
+ .jar javacpp-1.5.9-android-arm.jar javacpp-1.5.9-linux-arm64.jar javacp
+ p-1.5.9-ios-x86_64.jar javacpp-1.5.9-linux-ppc64le.jar javacpp-1.5.9-wi
+ ndows-x86_64.jar ffmpeg-6.0-1.5.9-macosx-x86_64.jar javacpp-1.5.9-linux
+ -x86_64.jar flatlaf-0.26.jar commons-lang3-3.12.0.jar ffmpeg-6.0-1.5.9-
+ linux-arm64.jar ffmpeg-6.0-1.5.9.jar ffmpeg-6.0-1.5.9-linux-x86.jar jav
+ acpp-1.5.9-linux-armhf.jar ffmpeg-6.0-1.5.9-android-arm64.jar ffmpeg-pl
+ atform-6.0-1.5.9.jar ffmpeg-6.0-1.5.9-linux-armhf.jar librealsense-1.12
+ .4-1.5.9.jar javacpp-1.5.9-android-x86.jar ffmpeg-6.0-1.5.9-windows-x86
  .jar
 
