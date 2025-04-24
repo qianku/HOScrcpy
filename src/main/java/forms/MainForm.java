@@ -37,6 +37,7 @@ import java.awt.dnd.DropTargetDropEvent;
 import java.awt.event.*;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferByte;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -104,6 +105,7 @@ public class MainForm extends JFrame {
     private JMenuBar menuBar;
     private JPanel layoutToolBar;
     private final JMenu menu = new JMenu("菜单");
+    private JMenuItem menuItemSetting = new JMenuItem("设置");
     private JMenuItem menuItemInputLayout = new JMenuItem("导入Layout");
     private JMenuItem menuItemExportLayout = new JMenuItem("导出Layout");
 
@@ -144,6 +146,8 @@ public class MainForm extends JFrame {
         btnPrevious.addActionListener(btnPreviousListener);
         menuItemInputLayout.addActionListener(menuItemInputLayoutListener);
         menuItemExportLayout.addActionListener(menuItemExportLayoutListener);
+        menuItemSetting.addActionListener(menuItemSettingListener);
+        menu.add(menuItemSetting);
         menu.add(menuItemInputLayout);
         menu.add(menuItemExportLayout);
         menuBar.add(menu);
@@ -189,7 +193,41 @@ public class MainForm extends JFrame {
         multiFunctionLabel.setScreenCapturingMode(true);
         multiFunctionLabel.setTipMessage(MultiFunctionLabel.STREAM_INIT_TIP_MESSAGE);
         Executors.newSingleThreadExecutor().submit(() -> {
-            hosRemoteDevice.startCaptureScreen(newSoScreenCallBack);
+            if (SettingUtil.useVideoStream()) {
+                hosRemoteDevice.startCaptureScreen(newSoScreenCallBack);
+            } else {
+                hosRemoteDevice.stopImageScreenCapture();
+                hosRemoteDevice.startImageCaptureScreen(new ScreenCapCallback() {
+                    @Override
+                    public void onData(ByteBuffer byteBuffer) {
+                        try {
+                            BufferedImage bufferedImage = ImageIO.read(new ByteArrayInputStream(byteBuffer.array()));
+                            if (bufferedImage == null) {
+                                return;
+                            }
+                            if (multiFunctionLabel.isScreenCapturingMode()) {
+                                multiFunctionLabel.setImage(bufferedImage);
+                            }
+                        } catch (IOException e) {
+                            Log.info(TAG, "process image error: " + e);
+                        }
+                    }
+
+                    @Override
+                    public void onException(Throwable throwable) {
+                        Log.error(TAG, "get image error", throwable);
+                        MessageUtil.showInfoMessage(MainForm.this, "获取图片流失败:\n" + throwable);
+                        hosRemoteDevice = null;
+                        multiFunctionLabel.setScreenCapturingMode(false);
+                        controlPanel.setVisible(false);
+                    }
+
+                    @Override
+                    public void onReady() {
+                        Log.info(TAG, "get image ready");
+                    }
+                });
+            }
         });
     }
 
@@ -928,6 +966,14 @@ public class MainForm extends JFrame {
         structureTree.scrollPathToVisible(new TreePath(treeSearchResult.get(currentSelectedTreeSearchIndex).getPath()));
     };
 
+    private final ActionListener menuItemSettingListener = e -> {
+        SettingDialog settingDialog = new SettingDialog(MainForm.this);
+        settingDialog.setSize(new Dimension(400, 200));
+        settingDialog.setLocationRelativeTo(MainForm.this);
+        settingDialog.setMinimumSize(new Dimension(400, 200));
+        settingDialog.setVisible(true);
+    };
+
     private final ActionListener menuItemInputLayoutListener = e -> {
         LayoutInputForm layoutInputForm = new LayoutInputForm();
         Object[] options = {"确定", "取消"};
@@ -1070,53 +1116,14 @@ public class MainForm extends JFrame {
         @Override
         public void onException(Throwable throwable) {
             Log.error(TAG, "get h264 error", throwable);
-            if (throwable.getMessage().contains("can not find scrcpy pid")) {
-                Log.info(TAG, "use new so fail, try to use old so");
-                Executors.newSingleThreadExecutor().submit(() -> {
-                    hosRemoteDevice.stopCaptureScreen();
-                    hosRemoteDevice.startCaptureScreen(oldSoScreenCallBack, true);
-                });
-            } else {
-                if (!new Device(hosRemoteDevice.getSn()).isOnline()) {
-                    MessageUtil.showInfoMessage(MainForm.this, String.format("%s设备连接已断开", hosRemoteDevice.getSn()));
-                } else {
-                    MessageUtil.showInfoMessage(MainForm.this, "投屏失败:\n" + throwable);
-                }
-                hosRemoteDevice = null;
-                multiFunctionLabel.setScreenCapturingMode(false);
-                controlPanel.setVisible(false);
-            }
-        }
-
-        @Override
-        public void onReady() {
-            Log.info(TAG, "get h264 ready");
-            multiFunctionLabel.setScreenCapturingMode(true);
-            multiFunctionLabel.setTipMessage(MultiFunctionLabel.STREAM_READY_TIP_MESSAGE);
-            hosRemoteDevice.executeShellCommand("uinput -M -m 100 100 200 200 --trace", 2);
-        }
-    };
-
-    private final ScreenCapCallback oldSoScreenCallBack = new ScreenCapCallback() {
-        @Override
-        public void onData(ByteBuffer byteBuffer) {
-            try {
-                decodeH264(byteBuffer.array());
-            } catch (Exception ex) {
-                Log.info(TAG, "decodeH264 error: " + ex);
-            }
-        }
-
-        @Override
-        public void onException(Throwable throwable) {
-            Log.error(TAG, "get h264 error", throwable);
-            controlPanel.setVisible(false);
             if (!new Device(hosRemoteDevice.getSn()).isOnline()) {
                 MessageUtil.showInfoMessage(MainForm.this, String.format("%s设备连接已断开", hosRemoteDevice.getSn()));
             } else {
                 MessageUtil.showInfoMessage(MainForm.this, "投屏失败:\n" + throwable);
             }
-            doActionWhenScreenCaptureError();
+            hosRemoteDevice = null;
+            multiFunctionLabel.setScreenCapturingMode(false);
+            controlPanel.setVisible(false);
         }
 
         @Override
