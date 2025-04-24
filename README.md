@@ -8,7 +8,7 @@
 ## SDK使用指南
 利用hoscrcpy API开发者可以实现HarmonyOS NEXT设备投屏工具、远程真机平台等能力；
 
-hoscrcpy API介绍：https://gitcode.com/OpenHarmonyToolkitsPlaza/HOScrcpy/blob/main/hoscrcpy-1.0.4-beta%20API%E4%BB%8B%E7%BB%8D.md
+hoscrcpy API介绍：https://gitcode.com/OpenHarmonyToolkitsPlaza/HOScrcpy/blob/main/hoscrcpy%20API%E4%BB%8B%E7%BB%8D.md
 
 ## 工程说明
 
