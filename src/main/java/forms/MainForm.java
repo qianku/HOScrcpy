@@ -16,6 +16,7 @@ import utils.*;
 import utils.callbacks.ActualTimeControlCallBack;
 import utils.callbacks.DumpLayoutCallBack;
 import utils.callbacks.KeyBoardCallBack;
+import utils.callbacks.MouseWheelCallBack;
 import utils.entity.AutoDiscardQueue;
 import utils.entity.Device;
 import utils.entity.JsonStructure;
@@ -76,7 +77,9 @@ public class MainForm extends JFrame {
     private final HashMap<String, BufferedImage> imgMap = new HashMap<>();
     private String layoutJson = null;
     private Point lastPressPoint = null; // 鼠标在屏幕上的最后一次点击位置
-
+    private boolean isFirstTimeShowMouseTip = true; // 判断是否是第一次展示鼠标事件提示
+    private boolean canUseCompleteMouse = false; // 判断当前设备能否使用完整鼠标事件
+    private boolean injectMouseEvent = false;
 
     private HosRemoteDevice hosRemoteDevice = null;
     private JPanel contentPanel;
@@ -104,6 +107,8 @@ public class MainForm extends JFrame {
     private JSplitPane layoutSplitPanel;
     private JMenuBar menuBar;
     private JPanel layoutToolBar;
+    private JToggleButton btnMouseEvent;
+    private JButton btnReboot;
     private final JMenu menu = new JMenu("菜单");
     private JMenuItem menuItemSetting = new JMenuItem("设置");
     private JMenuItem menuItemInputLayout = new JMenuItem("导入Layout");
@@ -128,6 +133,7 @@ public class MainForm extends JFrame {
         setTitle("HOScrcpy");
         initH265Decoder();
         addDragFileListener();
+        initButtons();
         multiFunctionLabel.setTipMessage(MultiFunctionLabel.DEFAULT_TIP_MESSAGE);
         controlPanel.setVisible(false);
         rightBarPanel.setVisible(false);
@@ -142,6 +148,8 @@ public class MainForm extends JFrame {
         btnSeeWidget.addActionListener(btnSeeWidgetListener);
         btnRefreshLayout.addActionListener(btnRefreshLayoutListener);
         btnExpandAll.addActionListener(btnExpandAllListener);
+        btnMouseEvent.addActionListener(btnMouseEventListener);
+        btnReboot.addActionListener(btnRebootListener);
         btnNext.addActionListener(btnNextListener);
         btnPrevious.addActionListener(btnPreviousListener);
         menuItemInputLayout.addActionListener(menuItemInputLayoutListener);
@@ -185,10 +193,14 @@ public class MainForm extends JFrame {
     }
 
     private void startScreenCapture(String sn) {
+        isFirstTimeShowMouseTip = true;
+        canUseCompleteMouse = false;
+        btnMouseEvent.setSelected(false);
         HosRemoteConfig config = new HosRemoteConfig(sn);
         hosRemoteDevice = new HosRemoteDevice(config);
         hosRemoteDevice.stopCaptureScreen();
         isFirstTimeEnterScreenCapture = true;
+        multiFunctionLabel.setMouseWheelCallBack(mouseWheelCallBack);
         multiFunctionLabel.setRectangles(Collections.emptyList());
         multiFunctionLabel.setScreenCapturingMode(true);
         multiFunctionLabel.setTipMessage(MultiFunctionLabel.STREAM_INIT_TIP_MESSAGE);
@@ -197,7 +209,7 @@ public class MainForm extends JFrame {
                 hosRemoteDevice.startCaptureScreen(newSoScreenCallBack);
             } else {
                 hosRemoteDevice.stopImageScreenCapture();
-                hosRemoteDevice.startImageCaptureScreen(new ScreenCapCallback() {
+                hosRemoteDevice.startImageScreenCapture(new ScreenCapCallback() {
                     @Override
                     public void onData(ByteBuffer byteBuffer) {
                         try {
@@ -368,31 +380,65 @@ public class MainForm extends JFrame {
 
     private ActualTimeControlCallBack actualTimeControlCallBack = new ActualTimeControlCallBack() {
         @Override
-        public void onMouseMove(Point point, MultiFunctionLabel multiFunctionLabel) {
-            Point actualClickPoint = getActualClickPoint(point, true);
+        public void onMouseMove(MouseEvent mouseEvent, MultiFunctionLabel multiFunctionLabel, boolean isPressing) {
+            Point actualClickPoint = getActualClickPoint(mouseEvent.getPoint(), true);
             if (actualClickPoint == null) {
                 return;
             }
-            hosRemoteDevice.onTouchMove(actualClickPoint.x, actualClickPoint.y);
+            if (injectMouseEvent) {
+                if (canUseCompleteMouse) {
+                    if (isPressing) {
+                        if ((mouseEvent.getModifiersEx() & MouseEvent.BUTTON1_DOWN_MASK) != 0) {
+                            hosRemoteDevice.onMouseMove(HosRemoteDevice.MOUSE_LEFT, actualClickPoint.x, actualClickPoint.y);
+                        } else if ((mouseEvent.getModifiersEx() & MouseEvent.BUTTON2_DOWN_MASK) != 0) {
+                            hosRemoteDevice.onMouseMove(HosRemoteDevice.MOUSE_MIDDLE, actualClickPoint.x, actualClickPoint.y);
+                        } else if ((mouseEvent.getModifiersEx() & MouseEvent.BUTTON3_DOWN_MASK) != 0) {
+                            hosRemoteDevice.onMouseMove(HosRemoteDevice.MOUSE_RIGHT, actualClickPoint.x, actualClickPoint.y);
+                        }
+                    } else {
+                        hosRemoteDevice.onMouseMove(null, actualClickPoint.x, actualClickPoint.y);
+                    }
+                }
+            } else {
+                hosRemoteDevice.onTouchMove(actualClickPoint.x, actualClickPoint.y);
+            }
         }
 
         @Override
-        public void onMouseUp(Point point, MultiFunctionLabel multiFunctionLabel) {
-            Point actualClickPoint = getActualClickPoint(point, true);
+        public void onMouseUp(MouseEvent mouseEvent, MultiFunctionLabel multiFunctionLabel) {
+            Point actualClickPoint = getActualClickPoint(mouseEvent.getPoint(), true);
             if (actualClickPoint == null) {
                 return;
             }
-            hosRemoteDevice.onTouchUp(actualClickPoint.x, actualClickPoint.y);
+            if (injectMouseEvent) {
+                String mouseButton = getMouseButton(mouseEvent);
+                if (canUseCompleteMouse) {
+                    hosRemoteDevice.onMouseUp(mouseButton, actualClickPoint.x, actualClickPoint.y);
+                } else if (mouseButton.equals(HosRemoteDevice.MOUSE_LEFT)) {
+                    hosRemoteDevice.executeShellCommand(String.format("uinput -M -m %s %s -c 0", actualClickPoint.x, actualClickPoint.y), 5);
+                } else if (mouseButton.equals(HosRemoteDevice.MOUSE_RIGHT)) {
+                    hosRemoteDevice.executeShellCommand(String.format("uinput -M -m %s %s -c 1", actualClickPoint.x, actualClickPoint.y), 5);
+                }
+            } else {
+                hosRemoteDevice.onTouchUp(actualClickPoint.x, actualClickPoint.y);
+            }
         }
 
         @Override
-        public void onMouseDown(Point point, MultiFunctionLabel multiFunctionLabel) {
-            Point actualClickPoint = getActualClickPoint(point, true);
+        public void onMouseDown(MouseEvent mouseEvent, MultiFunctionLabel multiFunctionLabel) {
+            Point actualClickPoint = getActualClickPoint(mouseEvent.getPoint(), true);
             if (actualClickPoint == null) {
                 return;
             }
             lastPressPoint = actualClickPoint;
-            hosRemoteDevice.onTouchDown(actualClickPoint.x, actualClickPoint.y);
+            if (injectMouseEvent) {
+                String mouseButton = getMouseButton(mouseEvent);
+                if (canUseCompleteMouse) {
+                    hosRemoteDevice.onMouseDown(mouseButton, actualClickPoint.x, actualClickPoint.y);
+                }
+            } else {
+                hosRemoteDevice.onTouchDown(actualClickPoint.x, actualClickPoint.y);
+            }
         }
     };
 
@@ -1092,6 +1138,38 @@ public class MainForm extends JFrame {
         }
     };
 
+    private final ActionListener btnMouseEventListener = e -> {
+        if (hosRemoteDevice == null) {
+            MessageUtil.showInfoMessage(MainForm.this, "请先进入投屏模式再使用此功能");
+            return;
+        }
+        if (!btnMouseEvent.isSelected()) {
+            injectMouseEvent = false;
+            return;
+        }
+        // 判断当前设备uitest版本
+        String uitestVersionResult = hosRemoteDevice.executeShellCommand("uitest --version", 7);
+        if (StringUtils.isBlank(uitestVersionResult) || compareUitestVersion("5.1.1.3", uitestVersionResult) > 0) {
+            canUseCompleteMouse = false;
+            if (isFirstTimeShowMouseTip) {
+                MessageUtil.showInfoMessage(MainForm.this, "当前系统只支持鼠标左右键单机事件,不支持拖拽.\n如需鼠标拖拽,请升级设备系统版本");
+                isFirstTimeShowMouseTip = false;
+            }
+        } else {
+            canUseCompleteMouse = true;
+        }
+        injectMouseEvent = btnMouseEvent.isSelected();
+    };
+
+    private final ActionListener btnRebootListener = e -> {
+        int option = JOptionPane.showConfirmDialog(MainForm.this, "是否确认重启?", "是否确认重启", JOptionPane.YES_NO_OPTION);
+        if (option == JOptionPane.YES_OPTION) {
+            if (hosRemoteDevice != null) {
+                hosRemoteDevice.executeShellCommand("reboot", 3);
+            }
+        }
+    };
+
 
     DumpLayoutCallBack dumpLayoutCallBack = new DumpLayoutCallBack() {
         @Override
@@ -1318,6 +1396,86 @@ public class MainForm extends JFrame {
             };
 
             swingWorker.execute();
+        }
+    };
+
+    private int compareUitestVersion(String targetVersion, String deviceUitestVersionResult) {
+        try {
+            String[] lines = deviceUitestVersionResult.split(System.lineSeparator());
+            String deviceUitestVersion = lines[lines.length - 1];
+            String[] targetLinkSplit = targetVersion.split("\\.");
+            String[] deviceLinkSplit = deviceUitestVersion.split("\\.");
+            int min = Math.min(targetLinkSplit.length, deviceLinkSplit.length);
+            for (int i = 0; i < min; i++) {
+                if (Integer.parseInt(targetLinkSplit[i]) > Integer.parseInt(deviceLinkSplit[i])) {
+                    return 1;
+                } else if (Integer.parseInt(targetLinkSplit[i]) < Integer.parseInt(deviceLinkSplit[i])) {
+                    return -1;
+                }
+            }
+            return 0;
+        } catch (Exception ex) {
+            Log.info(TAG, "parse uitest version fail: " + ex);
+            return -1;
+        }
+    }
+
+    private void initButtons() {
+        btnVolumeDown.setIcon(new ImageIcon(FileUtil.readResourceFileByteArray("pic/VolumeDown.png")));
+        btnVolumeUp.setIcon(new ImageIcon(FileUtil.readResourceFileByteArray("pic/VolumeUp.png")));
+        btnPower.setIcon(new ImageIcon(FileUtil.readResourceFileByteArray("pic/Power.png")));
+        btnMouseEvent.setIcon(new ImageIcon(FileUtil.readResourceFileByteArray("pic/Mouse.png")));
+        btnBack.setIcon(new ImageIcon(FileUtil.readResourceFileByteArray("pic/GoBack.png")));
+        btnReboot.setIcon(new ImageIcon(FileUtil.readResourceFileByteArray("pic/Reboot.png")));
+        btnVolumeUp.setPreferredSize(new Dimension(30, 30));
+        btnVolumeDown.setPreferredSize(new Dimension(30, 30));
+        btnPower.setPreferredSize(new Dimension(30, 30));
+        btnBack.setPreferredSize(new Dimension(30, 30));
+        btnMouseEvent.setPreferredSize(new Dimension(30, 30));
+        btnReboot.setPreferredSize(new Dimension(30, 30));
+        btnBack.setToolTipText("返回键");
+        btnVolumeDown.setToolTipText("音量减键");
+        btnVolumeUp.setToolTipText("音量加键");
+        btnMouseEvent.setToolTipText("注入鼠标事件");
+        btnPower.setToolTipText("电源键");
+        btnReboot.setToolTipText("重启设备");
+    }
+
+    private String getMouseButton(MouseEvent mouseEvent) {
+        if (mouseEvent.getButton() == MouseEvent.BUTTON1) {
+            return HosRemoteDevice.MOUSE_LEFT;
+        } else if (mouseEvent.getButton() == MouseEvent.BUTTON2) {
+            return HosRemoteDevice.MOUSE_MIDDLE;
+        } else {
+            return HosRemoteDevice.MOUSE_RIGHT;
+        }
+    }
+
+    private final MouseWheelCallBack mouseWheelCallBack = new MouseWheelCallBack() {
+        @Override
+        public void onMouseWheelChange(Point wheelPoint, boolean isMoueUp) {
+            if (hosRemoteDevice == null || !multiFunctionLabel.isScreenCapturingMode()) {
+                return;
+            }
+            Point actualClickPoint = getActualClickPoint(wheelPoint, true);
+            if (actualClickPoint == null) {
+                return;
+            }
+            if (isMoueUp) {
+                if (canUseCompleteMouse) {
+                    hosRemoteDevice.onMouseWheelUp(actualClickPoint.x, actualClickPoint.y);
+                    hosRemoteDevice.onMouseWheelStop(actualClickPoint.x, actualClickPoint.y);
+                } else {
+                    hosRemoteDevice.executeShellCommand(String.format("uinput -M -m %s %s -s -500", actualClickPoint.x, actualClickPoint.y), 5);
+                }
+            } else {
+                if (canUseCompleteMouse) {
+                    hosRemoteDevice.onMouseWheelDown(actualClickPoint.x, actualClickPoint.y);
+                    hosRemoteDevice.onMouseWheelStop(actualClickPoint.x, actualClickPoint.y);
+                } else {
+                    hosRemoteDevice.executeShellCommand(String.format("uinput -M -m %s %s -s 500", actualClickPoint.x, actualClickPoint.y), 5);
+                }
+            }
         }
     };
 }
