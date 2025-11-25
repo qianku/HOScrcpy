@@ -20,7 +20,7 @@
             <type>jar</type>
             <scope>system</scope>
             <version>1.0.0</version>
-            <systemPath>${basedir}/src/main/resources/libs/hosscrcpy-1.0.9-beta.jar</systemPath>
+            <systemPath>${basedir}/src/main/resources/libs/hosscrcpy-1.0.12-beta.jar</systemPath>
         </dependency>
         <dependency>
             <groupId>org.bytedeco</groupId>
@@ -55,11 +55,16 @@
             <version>6.0-1.5.9</version>
             <classifier>macosx-x86_64</classifier>
         </dependency>
-
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>ffmpeg</artifactId>
+            <version>6.0-1.5.9</version>
+            <classifier>macosx-arm64</classifier>
+        </dependency>
         <dependency>
             <groupId>com.formdev</groupId>
             <artifactId>flatlaf</artifactId>
-            <version>0.26</version>
+            <version>3.6</version>
         </dependency>
     </dependencies>
 </project>
