@@ -20,7 +20,7 @@
             <type>jar</type>
             <scope>system</scope>
             <version>1.0.0</version>
-            <systemPath>${basedir}/src/main/resources/libs/hosscrcpy-1.0.12-beta.jar</systemPath>
+            <systemPath>${basedir}/src/main/resources/libs/hosscrcpy-1.0.13-beta.jar</systemPath>
         </dependency>
         <dependency>
             <groupId>org.bytedeco</groupId>

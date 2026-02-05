@@ -11,10 +11,11 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
 import java.awt.image.BufferedImage;
+import java.text.AttributedCharacterIterator;
 import java.util.ArrayList;
 import java.util.List;
 
-public class MultiFunctionLabel extends JLabel {
+public class MultiFunctionLabel extends JTextField {
     public static final String DEFAULT_TIP_MESSAGE = "可以将单个图片或控件树json文件拖动到此处";
     public static final String STREAM_INIT_TIP_MESSAGE = "画面初始化中,请等待...";
     public static final String STREAM_READY_TIP_MESSAGE = "视频流准备完成,如无画面请点击电源键按钮";
@@ -85,6 +86,8 @@ public class MultiFunctionLabel extends JLabel {
     }
 
     public MultiFunctionLabel() {
+        setBorder(BorderFactory.createEmptyBorder());
+        setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
         addMouseWheelListener(new MouseWheelListener() {
             @Override
             public void mouseWheelMoved(MouseWheelEvent e) {
@@ -155,6 +158,29 @@ public class MultiFunctionLabel extends JLabel {
                 }
                 keyBoardCallBack.onKeyBoardDown(e, keyCode,
                         e.getModifiers() == Event.SHIFT_MASK);
+            }
+        });
+
+        addInputMethodListener(new InputMethodListener() {
+            @Override
+            public void inputMethodTextChanged(InputMethodEvent event) {
+                int committedCount = event.getCommittedCharacterCount();
+                AttributedCharacterIterator text = event.getText();
+                if (committedCount > 0 && text != null) {
+                    StringBuilder committedText = new StringBuilder();
+                    text.first();
+                    for (int i = 0; i < committedCount; i++) {
+                        committedText.append(text.current());
+                        text.next();
+                    }
+                    String chineseInput = committedText.toString();
+                    keyBoardCallBack.onChineseCharInput(chineseInput);
+                }
+            }
+
+            @Override
+            public void caretPositionChanged(InputMethodEvent event) {
+
             }
         });
     }

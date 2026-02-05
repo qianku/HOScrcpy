@@ -1346,12 +1346,19 @@ public class MainForm extends JFrame {
                 return;
             }
             String cmd = String.format("uinput -K -d %d -u %d", keyCode, keyCode);
-            if (Character.isLetter(keyEvent.getKeyChar())) {
+            if (keyEvent == null){
+                // 事件为空就直接粘贴keyCode
+            } else if (keyEvent.getKeyChar() == '<' || keyEvent.getKeyChar() == '>'
+                    || keyEvent.getKeyChar() == '?' || keyEvent.getKeyChar() == '.') {
+                // 对这4个没有键值码的字符进行特殊处理
+                cmd = String.format("uitest uiInput inputText 1 1 '%s'", keyEvent.getKeyChar());
+            } else if (Character.isLetter(keyEvent.getKeyChar())) {
                 // 原始输入是大写的情况
                 if (KeyCodeUtil.isUpperLetter(keyEvent.getKeyChar())) {
                     cmd = String.format("uinput -K -d 2047 -d %d -u %d -u 2047", keyCode, keyCode);
                 }
             } else {
+                // 如果同时按下了shift
                 if (isPressingShift) {
                     cmd = String.format("uinput -K -d 2047 -d %d -u %d -u 2047", keyCode, keyCode);
                 }
@@ -1396,6 +1403,14 @@ public class MainForm extends JFrame {
             };
 
             swingWorker.execute();
+        }
+
+        @Override
+        public void onChineseCharInput(String content) {
+            if (!multiFunctionLabel.isScreenCapturingMode()) {
+                return;
+            }
+            hosRemoteDevice.executeShellCommand(String.format("uitest uiInput text '%s'", content), 10);
         }
     };
 
