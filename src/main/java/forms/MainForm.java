@@ -111,6 +111,7 @@ public class MainForm extends JFrame {
     private JButton btnReboot;
     private final JMenu menu = new JMenu("菜单");
     private JMenuItem menuItemSetting = new JMenuItem("设置");
+    private JMenuItem menuItemRemoteIpManager = new JMenuItem("管理远程IP");
     private JMenuItem menuItemInputLayout = new JMenuItem("导入Layout");
     private JMenuItem menuItemExportLayout = new JMenuItem("导出Layout");
 
@@ -155,7 +156,9 @@ public class MainForm extends JFrame {
         menuItemInputLayout.addActionListener(menuItemInputLayoutListener);
         menuItemExportLayout.addActionListener(menuItemExportLayoutListener);
         menuItemSetting.addActionListener(menuItemSettingListener);
+        menuItemRemoteIpManager.addActionListener(btnRemoteIpManagerListener);
         menu.add(menuItemSetting);
+        menu.add(menuItemRemoteIpManager);
         menu.add(menuItemInputLayout);
         menu.add(menuItemExportLayout);
         menuBar.add(menu);
@@ -518,22 +521,24 @@ public class MainForm extends JFrame {
     private final ActionListener btnRefreshDeviceListener = e -> {
         btnRefreshDevice.setEnabled(false);
         cmbSn.removeAllItems();
-        try {
-            CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> PROCESS_EXECUTOR.callProcess("hdc list targets"));
-            String result = future.get(4, TimeUnit.SECONDS);
-            if (StringUtils.isNotEmpty(result)) {
-                for (String sn : result.split(System.lineSeparator())) {
-                    if (sn.contains("Empty")) {
-                        continue;
+        CompletableFuture.runAsync(() -> {
+            try {
+                List<Device> devices = HdcUtil.getLocalDevices();
+                devices.addAll(HdcUtil.getRemoteDevice());
+                SwingUtilities.invokeLater(() -> {
+                    for (Device device : devices) {
+                        cmbSn.addItem(device);
                     }
-                    cmbSn.addItem(new Device(sn.trim()));
-                }
+                    if (!devices.isEmpty()) {
+                        cmbSn.setSelectedItem(devices.get(0));
+                    }
+                });
+            } finally {
+                SwingUtilities.invokeLater(() -> {
+                    btnRefreshDevice.setEnabled(true);
+                });
             }
-        } catch (Exception ex) {
-            btnRefreshDevice.setEnabled(true);
-        } finally {
-            btnRefreshDevice.setEnabled(true);
-        }
+        });
     };
 
     private final ActionListener btnSeeWidgetListener = e -> {
@@ -1346,7 +1351,7 @@ public class MainForm extends JFrame {
                 return;
             }
             String cmd = String.format("uinput -K -d %d -u %d", keyCode, keyCode);
-            if (keyEvent == null){
+            if (keyEvent == null) {
                 // 事件为空就直接粘贴keyCode
             } else if (keyEvent.getKeyChar() == '<' || keyEvent.getKeyChar() == '>'
                     || keyEvent.getKeyChar() == '?' || keyEvent.getKeyChar() == '.') {
@@ -1492,5 +1497,12 @@ public class MainForm extends JFrame {
                 }
             }
         }
+    };
+
+    private final ActionListener btnRemoteIpManagerListener = e -> {
+        RemoteManager remoteManager = new RemoteManager(MainForm.this, "管理远程IP");
+        remoteManager.setSize(400, 600);
+        remoteManager.setLocationRelativeTo(MainForm.this);
+        remoteManager.setVisible(true);
     };
 }

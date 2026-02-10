@@ -2,11 +2,13 @@ package utils;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import forms.MainForm;
 
 import java.io.File;
 import java.util.HashMap;
+import java.util.HashSet;
 
 public class SettingUtil {
     private static final String TAG = "SettingUtil";
@@ -15,6 +17,7 @@ public class SettingUtil {
     private static MainForm mainForm;
     private static HashMap<String, String> SCREEN_CAPTURE_PARAM_MAPPER = new HashMap<>();
     private static ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final HashSet<String> REMOTE_IP_MAP = new HashSet<>();
 
 
     private static boolean useVideoStream = true;
@@ -22,6 +25,7 @@ public class SettingUtil {
     public static void saveConfig() {
         try {
             ObjectNode objectNode = OBJECT_MAPPER.createObjectNode();
+            saveIp(objectNode);
             objectNode.put(USE_VIDEO_STREAM, useVideoStream);
             FileUtil.createFileByString(configFile, objectNode.toString());
         } catch (Exception ex) {
@@ -53,5 +57,36 @@ public class SettingUtil {
             }
         }
         return null;
+    }
+
+    public static HashSet<String> getRemoteIp() {
+        if (configFile.exists()) {
+            try {
+                String s = FileUtil.readFileContent(configFile);
+                JsonNode jsonNode = OBJECT_MAPPER.readTree(s);
+                if (jsonNode.get("remoteIp") != null) {
+                    JsonNode remoteIp = jsonNode.get("remoteIp");
+                    for (int i = 0; i < remoteIp.size(); i++) {
+                        String ip = remoteIp.get(i).asText();
+                        REMOTE_IP_MAP.add(ip);
+                    }
+                }
+            } catch (Exception ex) {
+                Log.info(TAG, "parse config file error: " + ex.getMessage());
+            }
+        }
+        return REMOTE_IP_MAP;
+    }
+
+    public static HashSet<String> getRemoteIpMap() {
+        return REMOTE_IP_MAP;
+    }
+
+    private static void saveIp(ObjectNode objectNode) {
+        ArrayNode arrayNode = OBJECT_MAPPER.createArrayNode();
+        for (String s : REMOTE_IP_MAP) {
+            arrayNode.add(s);
+        }
+        objectNode.putIfAbsent("remoteIp", arrayNode);
     }
 }
