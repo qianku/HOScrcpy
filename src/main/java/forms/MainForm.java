@@ -195,11 +195,12 @@ public class MainForm extends JFrame {
         btnRefreshDevice.doClick();
     }
 
-    private void startScreenCapture(String sn) {
+    private void startScreenCapture(Device device) {
         isFirstTimeShowMouseTip = true;
         canUseCompleteMouse = false;
         btnMouseEvent.setSelected(false);
-        HosRemoteConfig config = new HosRemoteConfig(sn);
+        HosRemoteConfig config = new HosRemoteConfig(device.getSn());
+        config.setIp(device.getIp());
         hosRemoteDevice = new HosRemoteDevice(config);
         hosRemoteDevice.stopCaptureScreen();
         isFirstTimeEnterScreenCapture = true;
@@ -511,7 +512,7 @@ public class MainForm extends JFrame {
             if (hosRemoteDevice != null) {
                 hosRemoteDevice.stopCaptureScreen();
             }
-            startScreenCapture(device.getSn());
+            startScreenCapture(device);
         }
         rightBarPanel.setVisible(false);
         controlPanel.setVisible(true);

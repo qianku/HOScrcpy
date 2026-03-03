@@ -41,6 +41,10 @@ public class Device {
         return sn;
     }
 
+    public String getIp() {
+        return ip;
+    }
+
     public boolean isOnline() {
         ProcessExecutor processExecutor = new ProcessExecutor();
         String result = processExecutor.callProcess(String.format("hdc -s %s:8710 list targets", ip));
