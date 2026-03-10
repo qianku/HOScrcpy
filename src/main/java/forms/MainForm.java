@@ -109,6 +109,7 @@ public class MainForm extends JFrame {
     private JPanel layoutToolBar;
     private JToggleButton btnMouseEvent;
     private JButton btnReboot;
+    private JLabel lblTip;
     private final JMenu menu = new JMenu("菜单");
     private JMenuItem menuItemSetting = new JMenuItem("设置");
     private JMenuItem menuItemRemoteIpManager = new JMenuItem("管理远程IP");
@@ -135,6 +136,7 @@ public class MainForm extends JFrame {
         initH265Decoder();
         addDragFileListener();
         initButtons();
+        lblTip.setVisible(false);
         multiFunctionLabel.setTipMessage(MultiFunctionLabel.DEFAULT_TIP_MESSAGE);
         controlPanel.setVisible(false);
         rightBarPanel.setVisible(false);
@@ -210,39 +212,10 @@ public class MainForm extends JFrame {
         multiFunctionLabel.setTipMessage(MultiFunctionLabel.STREAM_INIT_TIP_MESSAGE);
         Executors.newSingleThreadExecutor().submit(() -> {
             if (SettingUtil.useVideoStream()) {
+                lblTip.setVisible(false);
                 hosRemoteDevice.startCaptureScreen(newSoScreenCallBack);
             } else {
-                hosRemoteDevice.stopImageScreenCapture();
-                hosRemoteDevice.startImageScreenCapture(new ScreenCapCallback() {
-                    @Override
-                    public void onData(ByteBuffer byteBuffer) {
-                        try {
-                            BufferedImage bufferedImage = ImageIO.read(new ByteArrayInputStream(byteBuffer.array()));
-                            if (bufferedImage == null) {
-                                return;
-                            }
-                            if (multiFunctionLabel.isScreenCapturingMode()) {
-                                multiFunctionLabel.setImage(bufferedImage);
-                            }
-                        } catch (IOException e) {
-                            Log.info(TAG, "process image error: " + e);
-                        }
-                    }
-
-                    @Override
-                    public void onException(Throwable throwable) {
-                        Log.error(TAG, "get image error", throwable);
-                        MessageUtil.showInfoMessage(MainForm.this, "获取图片流失败:\n" + throwable);
-                        hosRemoteDevice = null;
-                        multiFunctionLabel.setScreenCapturingMode(false);
-                        controlPanel.setVisible(false);
-                    }
-
-                    @Override
-                    public void onReady() {
-                        Log.info(TAG, "get image ready");
-                    }
-                });
+                startScreenCaptureByImageMode();
             }
         });
     }
@@ -482,6 +455,7 @@ public class MainForm extends JFrame {
     private final ActionListener btnScreenCaptureListener = e -> {
         if (btnEnterScreenCapture.getText().equals("停止投屏")) {
             if (hosRemoteDevice != null) {
+                lblTip.setVisible(false);
                 hosRemoteDevice.stopCaptureScreen();
             }
             multiFunctionLabel.setScreenCapturingMode(false);
@@ -1202,9 +1176,16 @@ public class MainForm extends JFrame {
             Log.error(TAG, "get h264 error", throwable);
             if (!new Device(hosRemoteDevice.getSn()).isOnline()) {
                 MessageUtil.showInfoMessage(MainForm.this, String.format("%s设备连接已断开", hosRemoteDevice.getSn()));
+            } else if (throwable.getMessage().contains("can not find scrcpy pid")) {
+                // 尝试使用图片流进入
+                CompletableFuture.runAsync(() -> {
+                    startScreenCaptureByImageMode();
+                });
+                return;
             } else {
                 MessageUtil.showInfoMessage(MainForm.this, "投屏失败:\n" + throwable);
             }
+            lblTip.setVisible(false);
             hosRemoteDevice = null;
             multiFunctionLabel.setScreenCapturingMode(false);
             controlPanel.setVisible(false);
@@ -1506,4 +1487,40 @@ public class MainForm extends JFrame {
         remoteManager.setLocationRelativeTo(MainForm.this);
         remoteManager.setVisible(true);
     };
+
+    private void startScreenCaptureByImageMode() {
+        lblTip.setVisible(true);
+        lblTip.setText("当前使用图片流投屏模式");
+        hosRemoteDevice.stopImageScreenCapture();
+        hosRemoteDevice.startImageScreenCapture(new ScreenCapCallback() {
+            @Override
+            public void onData(ByteBuffer byteBuffer) {
+                try {
+                    BufferedImage bufferedImage = ImageIO.read(new ByteArrayInputStream(byteBuffer.array()));
+                    if (bufferedImage == null) {
+                        return;
+                    }
+                    if (multiFunctionLabel.isScreenCapturingMode()) {
+                        multiFunctionLabel.setImage(bufferedImage);
+                    }
+                } catch (IOException e) {
+                    Log.info(TAG, "process image error: " + e);
+                }
+            }
+
+            @Override
+            public void onException(Throwable throwable) {
+                Log.error(TAG, "get image error", throwable);
+                MessageUtil.showInfoMessage(MainForm.this, "获取图片流失败:\n" + throwable);
+                hosRemoteDevice = null;
+                multiFunctionLabel.setScreenCapturingMode(false);
+                controlPanel.setVisible(false);
+            }
+
+            @Override
+            public void onReady() {
+                Log.info(TAG, "get image ready");
+            }
+        });
+    }
 }

@@ -52,7 +52,25 @@ public class MyWebSocket extends WebSocketServer {
                     System.out.println("视频流准备完成");
                 }
             });
-        }else if("touchEvent".equals(type)){
+        } else if ("image".equals(type)) {
+            remoteDevice.stopImageScreenCapture();
+            remoteDevice.startImageScreenCapture(new ScreenCapCallback() {
+                @Override
+                public void onData(ByteBuffer byteBuffer) {
+                    broadcast(byteBuffer);
+                }
+
+                @Override
+                public void onException(Throwable throwable) {
+                    System.out.println("获取图片流失败");
+                }
+
+                @Override
+                public void onReady() {
+                    System.out.println("图片流准备完成");
+                }
+            });
+        } else if("touchEvent".equals(type)){
             JSONObject msg = (JSONObject) jsonObject.get("message");
             String event = (String) msg.get("event");
             Integer x = (Integer) msg.get("x");
