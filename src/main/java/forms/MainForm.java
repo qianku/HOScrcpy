@@ -45,6 +45,7 @@ import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -115,6 +116,7 @@ public class MainForm extends JFrame {
     private JMenuItem menuItemRemoteIpManager = new JMenuItem("管理远程IP");
     private JMenuItem menuItemInputLayout = new JMenuItem("导入Layout");
     private JMenuItem menuItemExportLayout = new JMenuItem("导出Layout");
+    private final ExecutorService inputTextThreadPool = Executors.newFixedThreadPool(10);
 
 
     static {
@@ -1338,7 +1340,7 @@ public class MainForm extends JFrame {
             } else if (keyEvent.getKeyChar() == '<' || keyEvent.getKeyChar() == '>'
                     || keyEvent.getKeyChar() == '?' || keyEvent.getKeyChar() == '.') {
                 // 对这4个没有键值码的字符进行特殊处理
-                cmd = String.format("uitest uiInput inputText 1 1 '%s'", keyEvent.getKeyChar());
+                cmd = String.format("uitest uiInput text '%s'", keyEvent.getKeyChar());
             } else if (Character.isLetter(keyEvent.getKeyChar())) {
                 // 原始输入是大写的情况
                 if (KeyCodeUtil.isUpperLetter(keyEvent.getKeyChar())) {
@@ -1350,7 +1352,10 @@ public class MainForm extends JFrame {
                     cmd = String.format("uinput -K -d 2047 -d %d -u %d -u 2047", keyCode, keyCode);
                 }
             }
-            hosRemoteDevice.executeShellCommand(cmd, 5);
+            String finalCmd = cmd;
+            inputTextThreadPool.submit(() -> {
+                hosRemoteDevice.executeShellCommand(finalCmd, 5);
+            });
         }
 
         @Override
@@ -1372,11 +1377,10 @@ public class MainForm extends JFrame {
                         if (StringUtils.isBlank(content)) {
                             return null;
                         }
-                        String cmd = String.format("uitest uinput inputText 100 100 '%s'", content);
-                        if (lastPressPoint != null) {
-                            cmd = String.format("uitest uiInput inputText %s %s '%s'", lastPressPoint.x, lastPressPoint.y, content);
-                        }
-                        hosRemoteDevice.executeShellCommand(cmd, 5);
+                        inputTextThreadPool.submit(() -> {
+                            String cmd = String.format("uitest uiInput text '%s'", content);
+                            hosRemoteDevice.executeShellCommand(cmd, 5);
+                        });
                     } catch (Exception ex) {
                         Log.info(TAG, "get clipboard content fail : " + ex);
                     }
@@ -1397,7 +1401,9 @@ public class MainForm extends JFrame {
             if (!multiFunctionLabel.isScreenCapturingMode()) {
                 return;
             }
-            hosRemoteDevice.executeShellCommand(String.format("uitest uiInput text '%s'", content), 10);
+            inputTextThreadPool.submit(() -> {
+                hosRemoteDevice.executeShellCommand(String.format("uitest uiInput text '%s'", content), 10);
+            });
         }
     };
 
