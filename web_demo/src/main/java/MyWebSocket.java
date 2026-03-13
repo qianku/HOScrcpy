@@ -1,4 +1,3 @@
-
 import com.alibaba.fastjson.JSONObject;
 import com.huawei.hosscrcpy.api.HosRemoteDevice;
 import com.huawei.hosscrcpy.api.ScreenCapCallback;
@@ -12,7 +11,7 @@ import java.nio.ByteBuffer;
 public class MyWebSocket extends WebSocketServer {
     private HosRemoteDevice remoteDevice = null;
 
-    public MyWebSocket(int port){
+    public MyWebSocket(int port) {
         super(new InetSocketAddress(port));
     }
 
@@ -20,8 +19,9 @@ public class MyWebSocket extends WebSocketServer {
     @Override
     public void onOpen(WebSocket webSocket, ClientHandshake clientHandshake) {
         System.out.println("Open");
-        String sn = clientHandshake.getResourceDescriptor().split("/")[1];
-        remoteDevice = new HosRemoteDevice(sn);
+        String ip = clientHandshake.getResourceDescriptor().split("/")[1];
+        String sn = clientHandshake.getResourceDescriptor().split("/")[2];
+        remoteDevice = new HosRemoteDevice(ip, sn);
     }
 
     @Override
@@ -34,7 +34,7 @@ public class MyWebSocket extends WebSocketServer {
         System.out.println(message);
         JSONObject jsonObject = JSONObject.parseObject(message);
         String type = (String) jsonObject.get("type");
-        if("screen".equals(type)){
+        if ("screen".equals(type)) {
             remoteDevice.stopCaptureScreen();
             remoteDevice.startCaptureScreen(new ScreenCapCallback() {
                 @Override
@@ -52,16 +52,34 @@ public class MyWebSocket extends WebSocketServer {
                     System.out.println("视频流准备完成");
                 }
             });
-        }else if("touchEvent".equals(type)){
+        } else if ("image".equals(type)) {
+            remoteDevice.stopImageScreenCapture();
+            remoteDevice.startImageScreenCapture(new ScreenCapCallback() {
+                @Override
+                public void onData(ByteBuffer byteBuffer) {
+                    broadcast(byteBuffer);
+                }
+
+                @Override
+                public void onException(Throwable throwable) {
+                    System.out.println("获取图片流失败");
+                }
+
+                @Override
+                public void onReady() {
+                    System.out.println("图片流准备完成");
+                }
+            });
+        } else if ("touchEvent".equals(type)) {
             JSONObject msg = (JSONObject) jsonObject.get("message");
             String event = (String) msg.get("event");
             Integer x = (Integer) msg.get("x");
             Integer y = (Integer) msg.get("y");
-            if ("down".equals(event)){
+            if ("down".equals(event)) {
                 remoteDevice.onTouchDown(x, y);
-            }else if("up".equals(event)){
+            } else if ("up".equals(event)) {
                 remoteDevice.onTouchUp(x, y);
-            }else {
+            } else {
                 remoteDevice.onTouchMove(x, y);
             }
         }

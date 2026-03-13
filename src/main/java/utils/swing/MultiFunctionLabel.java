@@ -5,23 +5,23 @@ import utils.KeyCodeUtil;
 import utils.callbacks.ActualTimeControlCallBack;
 import utils.callbacks.DumpLayoutCallBack;
 import utils.callbacks.KeyBoardCallBack;
+import utils.callbacks.MouseWheelCallBack;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.event.KeyAdapter;
-import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
+import java.awt.event.*;
 import java.awt.image.BufferedImage;
+import java.text.AttributedCharacterIterator;
 import java.util.ArrayList;
 import java.util.List;
 
-public class MultiFunctionLabel extends JLabel {
+public class MultiFunctionLabel extends JTextField {
     public static final String DEFAULT_TIP_MESSAGE = "可以将单个图片或控件树json文件拖动到此处";
     public static final String STREAM_INIT_TIP_MESSAGE = "画面初始化中,请等待...";
     public static final String STREAM_READY_TIP_MESSAGE = "视频流准备完成,如无画面请点击电源键按钮";
     private BufferedImage image;
     private ActualTimeControlCallBack actualTimeControlCallBack;
+    private MouseWheelCallBack mouseWheelCallBack;
     private DumpLayoutCallBack dumpLayoutCallBack;
     private KeyBoardCallBack keyBoardCallBack;
     private boolean screenCapturingMode = false;
@@ -33,6 +33,10 @@ public class MultiFunctionLabel extends JLabel {
     public void setTipMessage(String tipMessage) {
         this.tipMessage = tipMessage;
         repaint();
+    }
+
+    public void setMouseWheelCallBack(MouseWheelCallBack mouseWheelCallBack) {
+        this.mouseWheelCallBack = mouseWheelCallBack;
     }
 
     public void setKeyBoardCallBack(KeyBoardCallBack keyBoardCallBack) {
@@ -82,13 +86,23 @@ public class MultiFunctionLabel extends JLabel {
     }
 
     public MultiFunctionLabel() {
+        setBorder(BorderFactory.createEmptyBorder());
+        setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
+        addMouseWheelListener(new MouseWheelListener() {
+            @Override
+            public void mouseWheelMoved(MouseWheelEvent e) {
+                if (mouseWheelCallBack != null && isScreenCapturingMode()) {
+                    mouseWheelCallBack.onMouseWheelChange(e.getPoint(), e.getWheelRotation() != 1);
+                }
+            }
+        });
         addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
                 requestFocus();
                 if (isScreenCapturingMode()) {
                     if (actualTimeControlCallBack != null) {
-                        actualTimeControlCallBack.onMouseDown(e.getPoint(), MultiFunctionLabel.this);
+                        actualTimeControlCallBack.onMouseDown(e, MultiFunctionLabel.this);
                     }
                 } else {
                     if (dumpLayoutCallBack != null) {
@@ -101,7 +115,7 @@ public class MultiFunctionLabel extends JLabel {
             @Override
             public void mouseReleased(MouseEvent e) {
                 if (screenCapturingMode && actualTimeControlCallBack != null) {
-                    actualTimeControlCallBack.onMouseUp(e.getPoint(), MultiFunctionLabel.this);
+                    actualTimeControlCallBack.onMouseUp(e, MultiFunctionLabel.this);
                 }
             }
         });
@@ -111,7 +125,17 @@ public class MultiFunctionLabel extends JLabel {
             @Override
             public void mouseDragged(MouseEvent e) {
                 if (screenCapturingMode && actualTimeControlCallBack != null) {
-                    actualTimeControlCallBack.onMouseMove(e.getPoint(), MultiFunctionLabel.this);
+                    actualTimeControlCallBack.onMouseMove(e, MultiFunctionLabel.this, true);
+                }
+            }
+
+            @Override
+            public void mouseMoved(MouseEvent e) {
+                if (getImage() == null) {
+                    return;
+                }
+                if (screenCapturingMode && actualTimeControlCallBack != null) {
+                    actualTimeControlCallBack.onMouseMove(e, MultiFunctionLabel.this, false);
                 }
             }
         });
@@ -134,6 +158,29 @@ public class MultiFunctionLabel extends JLabel {
                 }
                 keyBoardCallBack.onKeyBoardDown(e, keyCode,
                         e.getModifiers() == Event.SHIFT_MASK);
+            }
+        });
+
+        addInputMethodListener(new InputMethodListener() {
+            @Override
+            public void inputMethodTextChanged(InputMethodEvent event) {
+                int committedCount = event.getCommittedCharacterCount();
+                AttributedCharacterIterator text = event.getText();
+                if (committedCount > 0 && text != null) {
+                    StringBuilder committedText = new StringBuilder();
+                    text.first();
+                    for (int i = 0; i < committedCount; i++) {
+                        committedText.append(text.current());
+                        text.next();
+                    }
+                    String chineseInput = committedText.toString();
+                    keyBoardCallBack.onChineseCharInput(chineseInput);
+                }
+            }
+
+            @Override
+            public void caretPositionChanged(InputMethodEvent event) {
+
             }
         });
     }

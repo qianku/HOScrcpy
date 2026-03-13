@@ -39,4 +39,29 @@ public class FileUtil {
             Log.info(TAG, "createFileByString fail: " + ex);
         }
     }
+
+    public static byte[] readResourceFileByteArray(String fileName) {
+        byte[] res = null;
+        try (InputStream inputStream = FileUtil.class.getClassLoader().getResourceAsStream(fileName)) {
+            ByteArrayOutputStream result = new ByteArrayOutputStream();
+            byte[] bytes = new byte[1024];
+            int length;
+            while (true) {
+                try {
+                    assert inputStream != null;
+                    if ((length = inputStream.read(bytes)) == -1) {
+                        break;
+                    }
+                } catch (IOException e) {
+                    Log.info(TAG, String.format("read resource file error: %s", e.getMessage()));
+                    break;
+                }
+                result.write(bytes, 0, length);
+            }
+            res = result.toByteArray();
+        } catch (IOException ex) {
+            Log.info(TAG, String.format("read resource file error: %s", ex.getMessage()));
+        }
+        return res;
+    }
 }
