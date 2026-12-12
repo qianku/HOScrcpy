@@ -37,6 +37,7 @@ public class ScreenRecorder {
     private long t0Nanos;
     private long lastPts = -1;
     private File outputFile;
+    private Throwable lastError;
 
     public synchronized void start(File outputFile) {
         this.outputFile = outputFile;
@@ -46,6 +47,7 @@ public class ScreenRecorder {
         this.sps = null;
         this.pps = null;
         this.lastPts = -1;
+        this.lastError = null;
     }
 
     /**
@@ -53,33 +55,50 @@ public class ScreenRecorder {
      * width/height 为当前解码分辨率，写文件头时采用。
      */
     public synchronized void feed(byte[] annexBChunk, int width, int height) {
-        pending.write(annexBChunk, 0, annexBChunk.length);
-        byte[] buf = pending.toByteArray();
-        List<Integer> sc = findStartCodes(buf);
-        int keepFrom = 0;
-        if (!sc.isEmpty()) {
-            for (int k = 0; k + 1 < sc.size(); k++) {
-                int payloadStart = sc.get(k) + 3;
-                int end = sc.get(k + 1);
-                if (end > payloadStart && buf[end - 1] == 0) {
-                    end--; // 4字节起始码的前导00
-                }
-                if (end > payloadStart) {
-                    handleNal(Arrays.copyOfRange(buf, payloadStart, end), width, height);
-                }
-            }
-            // 最后一个起始码之后可能是不完整 NAL，保留续接
-            keepFrom = sc.get(sc.size() - 1);
-            if (keepFrom > 0 && buf[keepFrom - 1] == 0) {
-                keepFrom--;
-            }
+        if (!recording) {
+            return;
         }
-        pending.reset();
-        pending.write(buf, keepFrom, buf.length - keepFrom);
+        try {
+            if (headerWritten && (width != headerW || height != headerH)) {
+                stop(); // 先正常收尾保存已录内容
+                lastError = new java.io.IOException("设备分辨率变化，录制已自动停止");
+                return;
+            }
+            pending.write(annexBChunk, 0, annexBChunk.length);
+            byte[] buf = pending.toByteArray();
+            List<Integer> sc = findStartCodes(buf);
+            int keepFrom = 0;
+            if (!sc.isEmpty()) {
+                for (int k = 0; k + 1 < sc.size(); k++) {
+                    int payloadStart = sc.get(k) + 3;
+                    int end = sc.get(k + 1);
+                    if (end > payloadStart && buf[end - 1] == 0) {
+                        end--; // 4字节起始码的前导00
+                    }
+                    if (end > payloadStart) {
+                        handleNal(Arrays.copyOfRange(buf, payloadStart, end), width, height);
+                    }
+                }
+                // 最后一个起始码之后可能是不完整 NAL，保留续接
+                keepFrom = sc.get(sc.size() - 1);
+                if (keepFrom > 0 && buf[keepFrom - 1] == 0) {
+                    keepFrom--;
+                }
+            }
+            pending.reset();
+            pending.write(buf, keepFrom, buf.length - keepFrom);
+        } catch (Exception ex) {
+            // 不向解码线程抛出：记录错误并内部收尾
+            lastError = ex;
+            cleanupAfterError();
+        }
     }
 
-    /** 收尾并返回已保存文件；从未写文件头则返回 null */
+    /** 收尾并返回已保存文件；从未写文件头或未在录制则返回 null */
     public synchronized File stop() {
+        if (!recording) {
+            return null;
+        }
         // flush 尾部残留的最后一个 NAL
         byte[] buf = pending.toByteArray();
         List<Integer> sc = findStartCodes(buf);
@@ -105,6 +124,47 @@ public class ScreenRecorder {
 
     public synchronized boolean isRecording() {
         return recording;
+    }
+
+    /** 取出并清空最近一次错误；无错误返回 null */
+    public synchronized Throwable takeError() {
+        Throwable t = lastError;
+        lastError = null;
+        return t;
+    }
+
+    /** 写入失败后的内部收尾：尽量保住已录内容，释放资源，复位状态 */
+    private void cleanupAfterError() {
+        try {
+            if (headerWritten) {
+                av_write_trailer(oc);
+            }
+        } catch (Throwable ignore) {
+        }
+        try {
+            if (oc != null && oc.pb() != null && !oc.pb().isNull()) {
+                avio_closep(oc.pb());
+            }
+        } catch (Throwable ignore) {
+        }
+        try {
+            if (oc != null) {
+                avformat_free_context(oc);
+            }
+        } catch (Throwable ignore) {
+        }
+        try {
+            if (pkt != null) {
+                av_packet_free(pkt);
+            }
+        } catch (Throwable ignore) {
+        }
+        oc = null;
+        st = null;
+        pkt = null;
+        headerWritten = false;
+        recording = false;
+        pending.reset();
     }
 
     private void handleNal(byte[] nal, int width, int height) {

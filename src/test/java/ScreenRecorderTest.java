@@ -32,12 +32,56 @@ public class ScreenRecorderTest {
 
     public static void main(String[] args) throws Exception {
         happyPath();
+        noKeyframeNoFile();
+        feedBeforeStartNoop();
+        doubleStopIdempotent();
+        writeErrorSurfaced();
+        resolutionChangeAutoStop();
 
         if (failed > 0) {
             System.out.println("RESULT: FAIL (" + failed + ")");
             System.exit(1);
         }
         System.out.println("RESULT: PASS");
+    }
+
+    private static File shared;
+
+    /** 共享测试流（320x240, 60帧, 每10帧IDR），只生成一次 */
+    static File sharedH264() throws Exception {
+        if (shared == null) {
+            shared = File.createTempFile("hosrec-shared", ".h264");
+            shared.deleteOnExit();
+            generateH264(shared, 320, 240, 60);
+        }
+        return shared;
+    }
+
+    /** 从 Annex-B 文件提取全部 NAL（去起始码） */
+    static java.util.List<byte[]> extractNals(File h264) throws Exception {
+        byte[] buf = java.nio.file.Files.readAllBytes(h264.toPath());
+        java.util.List<Integer> sc = new java.util.ArrayList<>();
+        for (int i = 0; i + 2 < buf.length; i++) {
+            if (buf[i] == 0 && buf[i + 1] == 0 && buf[i + 2] == 1) {
+                sc.add(i);
+                i += 2;
+            }
+        }
+        java.util.List<byte[]> nals = new java.util.ArrayList<>();
+        for (int k = 0; k < sc.size(); k++) {
+            int start = sc.get(k) + 3;
+            int end = (k + 1 < sc.size()) ? sc.get(k + 1) : buf.length;
+            if (k + 1 < sc.size() && end > start && buf[end - 1] == 0) end--;
+            if (end > start) nals.add(Arrays.copyOfRange(buf, start, end));
+        }
+        return nals;
+    }
+
+    static byte[] withStartCode(byte[] nal) {
+        byte[] b = new byte[4 + nal.length];
+        b[2] = 1; // 00 00 00 01
+        System.arraycopy(nal, 0, b, 4, nal.length);
+        return b;
     }
 
     /** 生成含 SPS/PPS/IDR/P 帧的 Annex-B 测试流（每10帧一个IDR） */
@@ -111,9 +155,7 @@ public class ScreenRecorderTest {
     }
 
     static void happyPath() throws Exception {
-        File h264 = File.createTempFile("hosrec-test", ".h264");
-        h264.deleteOnExit();
-        generateH264(h264, 320, 240, 60);
+        File h264 = sharedH264();
         File mp4 = new File(h264.getParentFile(), h264.getName() + ".mp4");
         mp4.deleteOnExit();
 
@@ -126,6 +168,70 @@ public class ScreenRecorderTest {
         if (f == null || !f.exists()) return;
         int frames = probeAndDecode(f, 320, 240);
         check(frames == 60, "happyPath.decodableFrames: 期望60, 实际" + frames);
+    }
+
+    static void noKeyframeNoFile() throws Exception {
+        File h264 = sharedH264();
+        File mp4 = new File(h264.getParentFile(), h264.getName() + ".nk.mp4");
+        mp4.deleteOnExit();
+        ScreenRecorder r = new ScreenRecorder();
+        r.start(mp4);
+        for (byte[] nal : extractNals(h264)) {
+            if ((nal[0] & 0x1F) == 5) continue; // 过滤 IDR
+            r.feed(withStartCode(nal), 320, 240);
+        }
+        File f = r.stop();
+        check(f == null && !mp4.exists(), "noKeyframeNoFile: 无IDR不应产生文件");
+    }
+
+    static void feedBeforeStartNoop() {
+        ScreenRecorder r = new ScreenRecorder();
+        try {
+            r.feed(new byte[]{0, 0, 0, 1, 0x65, 1, 2, 3}, 320, 240);
+            check(!r.isRecording(), "feedBeforeStartNoop");
+        } catch (Exception e) {
+            check(false, "feedBeforeStartNoop: 抛出异常 " + e);
+        }
+    }
+
+    static void doubleStopIdempotent() throws Exception {
+        File h264 = sharedH264();
+        File mp4 = new File(h264.getParentFile(), h264.getName() + ".ds.mp4");
+        mp4.deleteOnExit();
+        ScreenRecorder r = new ScreenRecorder();
+        r.start(mp4);
+        feedFile(r, h264, 320, 240);
+        File f1 = r.stop();
+        File f2 = r.stop();
+        check(f1 != null && f2 == null, "doubleStopIdempotent: 第二次stop应返回null");
+    }
+
+    static void writeErrorSurfaced() throws Exception {
+        File bad = new File(new File(System.getProperty("java.io.tmpdir"), "no_such_dir_xyz_987"), "x.mp4");
+        ScreenRecorder r = new ScreenRecorder();
+        r.start(bad);
+        feedFile(r, sharedH264(), 320, 240);
+        Throwable err = r.takeError();
+        check(err != null, "writeErrorSurfaced.error: takeError应非null");
+        check(!r.isRecording(), "writeErrorSurfaced.stopped: 出错后应自动停止");
+    }
+
+    static void resolutionChangeAutoStop() throws Exception {
+        File h264 = sharedH264();
+        File mp4 = new File(h264.getParentFile(), h264.getName() + ".rc.mp4");
+        mp4.deleteOnExit();
+        ScreenRecorder r = new ScreenRecorder();
+        r.start(mp4);
+        feedFile(r, h264, 320, 240);
+        byte[] anyNal = extractNals(h264).get(0);
+        r.feed(withStartCode(anyNal), 640, 480); // 分辨率变化
+        check(!r.isRecording(), "resolutionChange.stopped");
+        Throwable err = r.takeError();
+        check(err != null && err.getMessage() != null && err.getMessage().contains("分辨率"),
+                "resolutionChange.error: 错误信息应含'分辨率'");
+        check(mp4.exists() && probeAndDecode(mp4, 320, 240) == 60,
+                "resolutionChange.filePlayable: 已录内容应完整可播放");
+        check(r.stop() == null, "resolutionChange.stopAfterAuto: 自动停止后stop返回null");
     }
 
     private static void check(boolean ok, String name) {
