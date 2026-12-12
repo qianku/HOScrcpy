@@ -16,7 +16,7 @@ public class HdcUtil {
             ProcessExecutor processExecutor = new ProcessExecutor();
             String result = processExecutor.callProcess(cmd, 10);
             if (StringUtils.isNotEmpty(result) && !result.contains("Empty")) {
-                if (result.contains("failed")) {
+                if (result.contains("failed") || result.contains("ErrorMessage:")) {
                     continue;
                 }
                 for (String sn : result.split(System.lineSeparator())) {
@@ -38,7 +38,7 @@ public class HdcUtil {
         ProcessExecutor processExecutor = new ProcessExecutor();
         String result = processExecutor.callProcess(cmd, 10);
         if (StringUtils.isNotEmpty(result) && !result.contains("Empty")) {
-            if (result.contains("failed")) {
+            if (result.contains("failed") || result.contains("ErrorMessage:")) {
                 return list;
             }
             for (String sn : result.split(System.lineSeparator())) {

@@ -73,6 +73,7 @@ public class ProcessExecutor {
                 return sb.toString();
             }
         } catch (Exception ex) {
+            Log.error(TAG, "start process failed: " + cmd, ex);
             sb.append("ErrorMessage:").append(System.lineSeparator());
         } finally {
             timer.cancel();
