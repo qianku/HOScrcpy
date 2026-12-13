@@ -38,6 +38,9 @@ public class ScreenRecorder {
     private long lastPts = -1;
     private File outputFile;
     private Throwable lastError;
+    private int lastFeedW;
+    private int lastFeedH;
+    private File lastSavedFile;
 
     public synchronized void start(File outputFile) {
         this.outputFile = outputFile;
@@ -48,6 +51,9 @@ public class ScreenRecorder {
         this.pps = null;
         this.lastPts = -1;
         this.lastError = null;
+        this.lastFeedW = 0;
+        this.lastFeedH = 0;
+        this.lastSavedFile = null;
     }
 
     /**
@@ -64,6 +70,8 @@ public class ScreenRecorder {
                 lastError = new java.io.IOException("设备分辨率变化，录制已自动停止");
                 return;
             }
+            lastFeedW = width;
+            lastFeedH = height;
             pending.write(annexBChunk, 0, annexBChunk.length);
             byte[] buf = pending.toByteArray();
             List<Integer> sc = findStartCodes(buf);
@@ -99,27 +107,43 @@ public class ScreenRecorder {
         if (!recording) {
             return null;
         }
-        // flush 尾部残留的最后一个 NAL
-        byte[] buf = pending.toByteArray();
-        List<Integer> sc = findStartCodes(buf);
-        if (!sc.isEmpty()) {
-            int payloadStart = sc.get(0) + 3;
-            if (payloadStart < buf.length) {
-                handleNal(Arrays.copyOfRange(buf, payloadStart, buf.length), headerW, headerH);
-            }
-        }
-        pending.reset();
         File result = null;
-        if (headerWritten) {
-            av_write_trailer(oc);
-            avio_closep(oc.pb());
-            avformat_free_context(oc);
-            av_packet_free(pkt);
-            result = outputFile;
+        try {
+            // flush 尾部残留的最后一个 NAL（IDR 可能是末包，分辨率取最近一次 feed 值）
+            byte[] buf = pending.toByteArray();
+            List<Integer> sc = findStartCodes(buf);
+            if (!sc.isEmpty()) {
+                int payloadStart = sc.get(0) + 3;
+                if (payloadStart < buf.length) {
+                    handleNal(Arrays.copyOfRange(buf, payloadStart, buf.length), lastFeedW, lastFeedH);
+                }
+            }
+            pending.reset();
+            if (headerWritten) {
+                checkRet(av_write_trailer(oc), "write_trailer");
+                avio_closep(oc.pb());
+                avformat_free_context(oc);
+                av_packet_free(pkt);
+                oc = null;
+                st = null;
+                pkt = null;
+                result = outputFile;
+                lastSavedFile = result;
+            }
+        } catch (Exception ex) {
+            // 不向 EDT 抛出：记录错误并内部收尾
+            lastError = ex;
+            cleanupAfterError();
         }
         recording = false;
         headerWritten = false;
+        pending.reset();
         return result;
+    }
+
+    /** 最近一次成功收尾保存的文件（内部自动停止后仍可取回路径）；start 时清空 */
+    public synchronized File getLastSavedFile() {
+        return lastSavedFile;
     }
 
     public synchronized boolean isRecording() {
@@ -177,6 +201,9 @@ public class ScreenRecorder {
         if (!headerWritten) {
             if (type == 5 && sps != null && pps != null) {
                 writeHeader(width, height);
+                // 带内写入 SPS/PPS，保证仅含首个 IDR 的文件也能被解码器激活参数集（静止屏幕立即停止场景）
+                writeNal(sps);
+                writeNal(pps);
                 writeNal(nal);
             }
             return;

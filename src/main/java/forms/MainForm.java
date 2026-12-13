@@ -203,6 +203,13 @@ public class MainForm extends JFrame {
         });
         // 进入后就自动刷新一次设备
         btnRefreshDevice.doClick();
+        // 关闭主窗口前收尾录制，避免 MP4 缺 trailer 损坏
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                stopRecording(false, null);
+            }
+        });
     }
 
     private void startScreenCapture(Device device) {
@@ -1491,7 +1498,7 @@ public class MainForm extends JFrame {
     }
 
     private final ActionListener btnRecordListener = e -> {
-        if (screenRecorder.isRecording()) {
+        if (screenRecorder.isRecording() || recordTimer != null) {
             stopRecording(false, null);
             return;
         }
@@ -1518,6 +1525,9 @@ public class MainForm extends JFrame {
         screenRecorder.start(file);
         hosRemoteDevice.requestIDRFrame();
         recordStartMillis = System.currentTimeMillis();
+        if (recordTimer != null) {
+            recordTimer.stop();
+        }
         btnRecord.setForeground(Color.RED);
         btnRecord.setText("停止录制 00:00");
         recordTimer = new javax.swing.Timer(1000, ev -> {
@@ -1528,12 +1538,17 @@ public class MainForm extends JFrame {
     };
 
     private void stopRecording(boolean auto, String reason) {
-        if (!screenRecorder.isRecording()) {
+        // 以 UI 会话状态驱动（内部自动停止后 recorder 已复位，仍需收尾 UI 并取回保存路径）
+        if (recordTimer == null && !screenRecorder.isRecording()) {
             return;
         }
         File f = screenRecorder.stop();
+        if (f == null) {
+            f = screenRecorder.getLastSavedFile();
+        }
         if (recordTimer != null) {
             recordTimer.stop();
+            recordTimer = null;
         }
         btnRecord.setForeground(Color.BLACK);
         btnRecord.setText("录制");
@@ -1542,7 +1557,7 @@ public class MainForm extends JFrame {
         if (f != null) {
             msg = (auto ? "录制已自动停止并保存: " : "录制已保存: ") + f.getAbsolutePath();
         } else {
-            msg = "录制已停止，未生成文件（未捕获到关键帧）";
+            msg = "录制已停止，未生成文件" + (reason == null ? "（未捕获到关键帧）" : "");
         }
         if (StringUtils.isNotBlank(reason)) {
             msg += "\n原因: " + reason;

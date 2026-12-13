@@ -33,6 +33,8 @@ public class ScreenRecorderTest {
     public static void main(String[] args) throws Exception {
         happyPath();
         noKeyframeNoFile();
+        keyframePresentProducesFile();
+        stopRightAfterIdrChunk();
         feedBeforeStartNoop();
         doubleStopIdempotent();
         writeErrorSurfaced();
@@ -79,7 +81,7 @@ public class ScreenRecorderTest {
 
     static byte[] withStartCode(byte[] nal) {
         byte[] b = new byte[4 + nal.length];
-        b[2] = 1; // 00 00 00 01
+        b[3] = 1; // 00 00 00 01
         System.arraycopy(nal, 0, b, 4, nal.length);
         return b;
     }
@@ -204,6 +206,51 @@ public class ScreenRecorderTest {
         File f1 = r.stop();
         File f2 = r.stop();
         check(f1 != null && f2 == null, "doubleStopIdempotent: 第二次stop应返回null");
+        try {
+            r.feed(new byte[]{0, 0, 0, 1, 0x65, 1, 2, 3}, 320, 240); // stop后feed应无操作
+            check(true, "feedAfterStopNoop");
+        } catch (Exception e) {
+            check(false, "feedAfterStopNoop: 抛出异常 " + e);
+        }
+    }
+
+    /** 正向对照：与 noKeyframe 相同包装但不过滤 IDR → 必须产生可播放文件（防 helper 错位假绿） */
+    static void keyframePresentProducesFile() throws Exception {
+        File h264 = sharedH264();
+        File mp4 = new File(h264.getParentFile(), h264.getName() + ".kc.mp4");
+        mp4.deleteOnExit();
+        ScreenRecorder r = new ScreenRecorder();
+        r.start(mp4);
+        for (byte[] nal : extractNals(h264)) {
+            r.feed(withStartCode(nal), 320, 240);
+        }
+        File f = r.stop();
+        check(f != null && f.exists() && probeAndDecode(f, 320, 240) == 60,
+                "keyframePresentProducesFile: 含IDR应产出可完整解码文件");
+    }
+
+    /** 静止屏幕场景：chunk 恰好结束于 IDR 负载（其后无新起始码），立即 stop 必须产出可播放文件 */
+    static void stopRightAfterIdrChunk() throws Exception {
+        File h264 = sharedH264();
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        for (byte[] nal : extractNals(h264)) {
+            bos.write(withStartCode(nal));
+            if ((nal[0] & 0x1F) == 5) break; // 到首个 IDR 为止
+        }
+        File mp4 = new File(h264.getParentFile(), h264.getName() + ".flush.mp4");
+        mp4.deleteOnExit();
+        ScreenRecorder r = new ScreenRecorder();
+        r.start(mp4);
+        try {
+            r.feed(bos.toByteArray(), 320, 240);
+            File f = r.stop();
+            check(f != null && f.exists() && f.length() > 0, "stopRightAfterIdrChunk.fileCreated");
+            if (f != null && f.exists() && f.length() > 0) {
+                check(probeAndDecode(f, 320, 240) >= 1, "stopRightAfterIdrChunk.decodable");
+            }
+        } catch (Exception e) {
+            check(false, "stopRightAfterIdrChunk: stop抛出异常 " + e);
+        }
     }
 
     static void writeErrorSurfaced() throws Exception {
