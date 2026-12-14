@@ -214,6 +214,8 @@ public class MainForm extends JFrame {
 
     private void startScreenCapture(Device device) {
         stopRecording(true, "切换设备");
+        // 先按设置同步判定流模式,保证录制按钮门控立即正确(图片流模式始终置灰)
+        usingImageStream = !SettingUtil.useVideoStream();
         isFirstTimeShowMouseTip = true;
         canUseCompleteMouse = false;
         btnMouseEvent.setSelected(false);
@@ -1480,15 +1482,37 @@ public class MainForm extends JFrame {
         btnReboot.setToolTipText("重启设备");
         btnRecord = new JToggleButton("录制");
         btnRecord.setToolTipText("录制屏幕为MP4");
-        btnRecord.setMargin(new Insets(2, 4, 2, 4));
         btnRecord.setEnabled(false);
+        // 与"刷新控件"按钮大小保持一致
+        btnRecord.setPreferredSize(btnRefreshLayout.getPreferredSize());
+        // 录制按钮放入顶部工具栏"刷新控件"之后(不改.form,运行时调整布局):
+        // 原占位JLabel移到行尾作横向弹簧,三个按钮单行紧邻排列
+        GridBagLayout toolBarLayout = (GridBagLayout) layoutToolBar.getLayout();
+        for (Component c : layoutToolBar.getComponents()) {
+            if (c instanceof JLabel) {
+                GridBagConstraints glue = toolBarLayout.getConstraints(c);
+                glue.gridx = 3;
+                glue.gridy = 0;
+                glue.weighty = 0;
+                toolBarLayout.setConstraints(c, glue);
+            }
+        }
+        GridBagConstraints seeGbc = toolBarLayout.getConstraints(btnSeeWidget);
+        seeGbc.gridy = 0;
+        seeGbc.weighty = 0;
+        toolBarLayout.setConstraints(btnSeeWidget, seeGbc);
+        GridBagConstraints refreshGbc = toolBarLayout.getConstraints(btnRefreshLayout);
+        refreshGbc.gridy = 0;
+        refreshGbc.weighty = 0;
+        toolBarLayout.setConstraints(btnRefreshLayout, refreshGbc);
         GridBagConstraints recordGbc = new GridBagConstraints();
-        recordGbc.gridx = 0;
-        recordGbc.gridy = 7;
-        recordGbc.fill = GridBagConstraints.HORIZONTAL;
+        recordGbc.gridx = 2;
+        recordGbc.gridy = 0;
+        recordGbc.anchor = GridBagConstraints.WEST;
+        recordGbc.fill = GridBagConstraints.NONE;
         recordGbc.weightx = 0;
         recordGbc.weighty = 0;
-        controlPanel.add(btnRecord, recordGbc);
+        layoutToolBar.add(btnRecord, recordGbc);
         btnRecord.addActionListener(btnRecordListener);
         updateRecordButton();
     }
@@ -1530,6 +1554,9 @@ public class MainForm extends JFrame {
         }
         btnRecord.setForeground(Color.RED);
         btnRecord.setText("停止录制 00:00");
+        // 录制中按文本自适应宽度,保证计时完整显示(高度仍与工具栏按钮一致)
+        btnRecord.setPreferredSize(null);
+        btnRecord.revalidate();
         recordTimer = new javax.swing.Timer(1000, ev -> {
             long sec = (System.currentTimeMillis() - recordStartMillis) / 1000;
             btnRecord.setText(String.format("停止录制 %02d:%02d", sec / 60, sec % 60));
@@ -1553,6 +1580,9 @@ public class MainForm extends JFrame {
         btnRecord.setForeground(Color.BLACK);
         btnRecord.setText("录制");
         btnRecord.setSelected(false);
+        // 恢复与"刷新控件"一致的大小
+        btnRecord.setPreferredSize(btnRefreshLayout.getPreferredSize());
+        btnRecord.revalidate();
         String msg;
         if (f != null) {
             msg = (auto ? "录制已自动停止并保存: " : "录制已保存: ") + f.getAbsolutePath();
