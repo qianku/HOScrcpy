@@ -54,7 +54,7 @@ public class Log {
 
 
     private static class LogFormatter extends Formatter {
-        private static final DateFormat DF = new SimpleDateFormat("yyyy.MM.dd/hh:mm:ss.SSS");
+        private static final DateFormat DF = new SimpleDateFormat("yyyy.MM.dd/HH:mm:ss.SSS");
 
         @Override
         public String format(LogRecord record) {
