@@ -42,6 +42,7 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.text.SimpleDateFormat;
 import java.util.List;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -117,6 +118,11 @@ public class MainForm extends JFrame {
     private JMenuItem menuItemInputLayout = new JMenuItem("导入Layout");
     private JMenuItem menuItemExportLayout = new JMenuItem("导出Layout");
     private final ExecutorService inputTextThreadPool = Executors.newFixedThreadPool(10);
+    private final ScreenRecorder screenRecorder = new ScreenRecorder();
+    private volatile boolean usingImageStream = false;
+    private JToggleButton btnRecord;
+    private javax.swing.Timer recordTimer;
+    private long recordStartMillis;
 
 
     static {
@@ -197,9 +203,17 @@ public class MainForm extends JFrame {
         });
         // 进入后就自动刷新一次设备
         btnRefreshDevice.doClick();
+        // 关闭主窗口前收尾录制，避免 MP4 缺 trailer 损坏
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                stopRecording(false, null);
+            }
+        });
     }
 
     private void startScreenCapture(Device device) {
+        stopRecording(true, "切换设备");
         isFirstTimeShowMouseTip = true;
         canUseCompleteMouse = false;
         btnMouseEvent.setSelected(false);
@@ -214,12 +228,14 @@ public class MainForm extends JFrame {
         multiFunctionLabel.setTipMessage(MultiFunctionLabel.STREAM_INIT_TIP_MESSAGE);
         Executors.newSingleThreadExecutor().submit(() -> {
             if (SettingUtil.useVideoStream()) {
+                usingImageStream = false;
                 lblTip.setVisible(false);
                 hosRemoteDevice.startCaptureScreen(newSoScreenCallBack);
             } else {
                 startScreenCaptureByImageMode();
             }
         });
+        updateRecordButton();
     }
 
 
@@ -270,6 +286,16 @@ public class MainForm extends JFrame {
                     frameRGB.height(codecCtx.height());
                     av_image_alloc(frameRGB.data(), frameRGB.linesize(), frameRGB.width(), frameRGB.height(), frameRGB.format(), 1);
                     hadBuffer = true;
+                }
+            }
+
+            if (screenRecorder.isRecording()) {
+                byte[] nal = new byte[pktSize.get()];
+                tempBp.get(nal);
+                screenRecorder.feed(nal, codecCtx.width(), codecCtx.height());
+                Throwable err = screenRecorder.takeError();
+                if (err != null) {
+                    SwingUtilities.invokeLater(() -> stopRecording(true, err.getMessage()));
                 }
             }
 
@@ -456,6 +482,7 @@ public class MainForm extends JFrame {
 
     private final ActionListener btnScreenCaptureListener = e -> {
         if (btnEnterScreenCapture.getText().equals("停止投屏")) {
+            stopRecording(true, null);
             if (hosRemoteDevice != null) {
                 lblTip.setVisible(false);
                 hosRemoteDevice.stopCaptureScreen();
@@ -468,6 +495,7 @@ public class MainForm extends JFrame {
             rightBarPanel.setVisible(false);
             controlPanel.setVisible(false);
             hosRemoteDevice = null;
+            updateRecordButton();
             return;
         }
         Device device = (Device) cmbSn.getSelectedItem();
@@ -1176,6 +1204,7 @@ public class MainForm extends JFrame {
         @Override
         public void onException(Throwable throwable) {
             Log.error(TAG, "get h264 error", throwable);
+            stopRecording(true, null);
             if (!new Device(hosRemoteDevice.getSn()).isOnline()) {
                 MessageUtil.showInfoMessage(MainForm.this, String.format("%s设备连接已断开", hosRemoteDevice.getSn()));
             } else if (throwable.getMessage().contains("can not find scrcpy pid")) {
@@ -1191,6 +1220,7 @@ public class MainForm extends JFrame {
             hosRemoteDevice = null;
             multiFunctionLabel.setScreenCapturingMode(false);
             controlPanel.setVisible(false);
+            updateRecordButton();
         }
 
         @Override
@@ -1199,6 +1229,7 @@ public class MainForm extends JFrame {
             multiFunctionLabel.setScreenCapturingMode(true);
             multiFunctionLabel.setTipMessage(MultiFunctionLabel.STREAM_READY_TIP_MESSAGE);
             hosRemoteDevice.executeShellCommand("uinput -M -m 100 100 200 200 --trace", 2);
+            updateRecordButton();
         }
     };
 
@@ -1447,6 +1478,91 @@ public class MainForm extends JFrame {
         btnMouseEvent.setToolTipText("注入鼠标事件");
         btnPower.setToolTipText("电源键");
         btnReboot.setToolTipText("重启设备");
+        btnRecord = new JToggleButton("录制");
+        btnRecord.setToolTipText("录制屏幕为MP4");
+        btnRecord.setMargin(new Insets(2, 4, 2, 4));
+        btnRecord.setEnabled(false);
+        GridBagConstraints recordGbc = new GridBagConstraints();
+        recordGbc.gridx = 0;
+        recordGbc.gridy = 7;
+        recordGbc.fill = GridBagConstraints.HORIZONTAL;
+        recordGbc.weightx = 0;
+        recordGbc.weighty = 0;
+        controlPanel.add(btnRecord, recordGbc);
+        btnRecord.addActionListener(btnRecordListener);
+        updateRecordButton();
+    }
+
+    private void updateRecordButton() {
+        btnRecord.setEnabled(hosRemoteDevice != null && multiFunctionLabel.isScreenCapturingMode() && !usingImageStream);
+    }
+
+    private final ActionListener btnRecordListener = e -> {
+        if (screenRecorder.isRecording() || recordTimer != null) {
+            stopRecording(false, null);
+            return;
+        }
+        Device device = (Device) cmbSn.getSelectedItem();
+        if (device == null || hosRemoteDevice == null) {
+            MessageUtil.showInfoMessage(MainForm.this, "请先进入视频流投屏再使用录制");
+            return;
+        }
+        File dir = new File(System.getProperty("user.dir"), "recordings");
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+        String defaultName = "HOScrcpy_" + device.getSn().replace(':', '_') + "_"
+                + new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date()) + ".mp4";
+        JFileChooser chooser = new JFileChooser(dir);
+        chooser.setSelectedFile(new File(dir, defaultName));
+        if (chooser.showSaveDialog(MainForm.this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        File file = chooser.getSelectedFile();
+        if (!file.getName().toLowerCase().endsWith(".mp4")) {
+            file = new File(file.getParentFile(), file.getName() + ".mp4");
+        }
+        screenRecorder.start(file);
+        hosRemoteDevice.requestIDRFrame();
+        recordStartMillis = System.currentTimeMillis();
+        if (recordTimer != null) {
+            recordTimer.stop();
+        }
+        btnRecord.setForeground(Color.RED);
+        btnRecord.setText("停止录制 00:00");
+        recordTimer = new javax.swing.Timer(1000, ev -> {
+            long sec = (System.currentTimeMillis() - recordStartMillis) / 1000;
+            btnRecord.setText(String.format("停止录制 %02d:%02d", sec / 60, sec % 60));
+        });
+        recordTimer.start();
+    };
+
+    private void stopRecording(boolean auto, String reason) {
+        // 以 UI 会话状态驱动（内部自动停止后 recorder 已复位，仍需收尾 UI 并取回保存路径）
+        if (recordTimer == null && !screenRecorder.isRecording()) {
+            return;
+        }
+        File f = screenRecorder.stop();
+        if (f == null) {
+            f = screenRecorder.getLastSavedFile();
+        }
+        if (recordTimer != null) {
+            recordTimer.stop();
+            recordTimer = null;
+        }
+        btnRecord.setForeground(Color.BLACK);
+        btnRecord.setText("录制");
+        btnRecord.setSelected(false);
+        String msg;
+        if (f != null) {
+            msg = (auto ? "录制已自动停止并保存: " : "录制已保存: ") + f.getAbsolutePath();
+        } else {
+            msg = "录制已停止，未生成文件" + (reason == null ? "（未捕获到关键帧）" : "");
+        }
+        if (StringUtils.isNotBlank(reason)) {
+            msg += "\n原因: " + reason;
+        }
+        MessageUtil.showInfoMessage(MainForm.this, msg);
     }
 
     private String getMouseButton(MouseEvent mouseEvent) {
@@ -1495,6 +1611,9 @@ public class MainForm extends JFrame {
     };
 
     private void startScreenCaptureByImageMode() {
+        usingImageStream = true;
+        stopRecording(true, "已切换图片流模式");
+        updateRecordButton();
         lblTip.setVisible(true);
         lblTip.setText("当前使用图片流投屏模式");
         hosRemoteDevice.stopImageScreenCapture();
@@ -1521,6 +1640,7 @@ public class MainForm extends JFrame {
                 hosRemoteDevice = null;
                 multiFunctionLabel.setScreenCapturingMode(false);
                 controlPanel.setVisible(false);
+                updateRecordButton();
             }
 
             @Override
