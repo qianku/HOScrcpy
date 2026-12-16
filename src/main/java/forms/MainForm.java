@@ -17,6 +17,7 @@ import utils.callbacks.ActualTimeControlCallBack;
 import utils.callbacks.DumpLayoutCallBack;
 import utils.callbacks.KeyBoardCallBack;
 import utils.callbacks.MouseWheelCallBack;
+import utils.callbacks.RegionSelectCallBack;
 import utils.entity.AutoDiscardQueue;
 import utils.entity.Device;
 import utils.entity.JsonStructure;
@@ -112,29 +113,36 @@ public class MainForm extends JFrame {
     private JToggleButton btnMouseEvent;
     private JButton btnReboot;
     private JLabel lblTip;
-    private final JMenu menu = new JMenu("菜单");
-    private JMenuItem menuItemSetting = new JMenuItem("设置");
-    private JMenuItem menuItemRemoteIpManager = new JMenuItem("管理远程IP");
-    private JMenuItem menuItemInputLayout = new JMenuItem("导入Layout");
-    private JMenuItem menuItemExportLayout = new JMenuItem("导出Layout");
+    private final JMenu menu = new JMenu(I18n.get("menu"));
+    private JMenuItem menuItemSetting = new JMenuItem(I18n.get("menu.setting"));
+    private JMenuItem menuItemRemoteIpManager = new JMenuItem(I18n.get("menu.remote"));
+    private JMenuItem menuItemInputLayout = new JMenuItem(I18n.get("menu.importLayout"));
+    private JMenuItem menuItemExportLayout = new JMenuItem(I18n.get("menu.exportLayout"));
+    private final JMenu menuLanguage = new JMenu(I18n.get("menu.language"));
+    private final JRadioButtonMenuItem menuItemZh = new JRadioButtonMenuItem("中文");
+    private final JRadioButtonMenuItem menuItemEn = new JRadioButtonMenuItem("English");
     private final ExecutorService inputTextThreadPool = Executors.newFixedThreadPool(10);
     private final ScreenRecorder screenRecorder = new ScreenRecorder();
     private volatile boolean usingImageStream = false;
     private JToggleButton btnRecord;
     private javax.swing.Timer recordTimer;
     private long recordStartMillis;
+    private JButton btnFullScreenshot;
+    private JToggleButton btnRegionScreenshot;
+    private ImageIcon recordIconIdle;
+    private BufferedImage recordIconRed;
 
 
     static {
-        FIX_ATTRIBUTE_MAP.put("xpath", "控件路径: ");
+        FIX_ATTRIBUTE_MAP.put("xpath", "attr.xpath");
         FIX_ATTRIBUTE_MAP.put("text", "text: ");
         FIX_ATTRIBUTE_MAP.put("key", "key: ");
         FIX_ATTRIBUTE_MAP.put("type", "type: ");
-        FIX_ATTRIBUTE_MAP.put("position", "点击位置: ");
-        FIX_ATTRIBUTE_MAP.put("range", "控件范围: ");
-        FIX_ATTRIBUTE_MAP.put("centerPosition", "控件中心位置: ");
-        FIX_ATTRIBUTE_MAP.put("relativePath", "相对位置: ");
-        FIX_ATTRIBUTE_MAP.put("refRange", "点击相对位置: ");
+        FIX_ATTRIBUTE_MAP.put("position", "attr.position");
+        FIX_ATTRIBUTE_MAP.put("range", "attr.range");
+        FIX_ATTRIBUTE_MAP.put("centerPosition", "attr.center");
+        FIX_ATTRIBUTE_MAP.put("relativePath", "attr.relativePath");
+        FIX_ATTRIBUTE_MAP.put("refRange", "attr.refRange");
 
     }
 
@@ -153,6 +161,7 @@ public class MainForm extends JFrame {
         multiFunctionLabel.setActualTimeControlCallBack(actualTimeControlCallBack);
         multiFunctionLabel.setDumpLayoutCallBack(dumpLayoutCallBack);
         multiFunctionLabel.setKeyBoardCallBack(keyBoardCallBack);
+        multiFunctionLabel.setRegionSelectCallBack(regionSelectCallBack);
         structureTree.addMouseListener(structureTreeMouseListener);
         btnRefreshDevice.addActionListener(btnRefreshDeviceListener);
         btnEnterScreenCapture.addActionListener(btnScreenCaptureListener);
@@ -171,7 +180,20 @@ public class MainForm extends JFrame {
         menu.add(menuItemRemoteIpManager);
         menu.add(menuItemInputLayout);
         menu.add(menuItemExportLayout);
+        ButtonGroup languageGroup = new ButtonGroup();
+        languageGroup.add(menuItemZh);
+        languageGroup.add(menuItemEn);
+        menuItemZh.setSelected(I18n.LANG_ZH.equals(I18n.getLanguage()));
+        menuItemEn.setSelected(I18n.LANG_EN.equals(I18n.getLanguage()));
+        menuItemZh.addActionListener(e -> switchLanguage(I18n.LANG_ZH));
+        menuItemEn.addActionListener(e -> switchLanguage(I18n.LANG_EN));
+        menuLanguage.add(menuItemZh);
+        menuLanguage.add(menuItemEn);
+        menu.addSeparator();
+        menu.add(menuLanguage);
         menuBar.add(menu);
+        // 按已保存的语言刷新界面(覆盖.form中的默认中文文案)
+        refreshLanguage();
         txtTreeSearch.addKeyListener(new KeyAdapter() {
             @Override
             public void keyPressed(KeyEvent e) {
@@ -213,7 +235,8 @@ public class MainForm extends JFrame {
     }
 
     private void startScreenCapture(Device device) {
-        stopRecording(true, "切换设备");
+        stopRegionSelect();
+        stopRecording(true, I18n.get("record.reason.switchDevice"));
         // 先按设置同步判定流模式,保证录制按钮门控立即正确(图片流模式始终置灰)
         usingImageStream = !SettingUtil.useVideoStream();
         isFirstTimeShowMouseTip = true;
@@ -483,7 +506,8 @@ public class MainForm extends JFrame {
     }
 
     private final ActionListener btnScreenCaptureListener = e -> {
-        if (btnEnterScreenCapture.getText().equals("停止投屏")) {
+        if (btnEnterScreenCapture.getText().equals(I18n.get("btn.stopCapture"))) {
+            stopRegionSelect();
             stopRecording(true, null);
             if (hosRemoteDevice != null) {
                 lblTip.setVisible(false);
@@ -493,7 +517,7 @@ public class MainForm extends JFrame {
             multiFunctionLabel.setImage(null);
             multiFunctionLabel.setTipMessage(MultiFunctionLabel.DEFAULT_TIP_MESSAGE);
             multiFunctionLabel.setRectangles(Collections.emptyList());
-            btnEnterScreenCapture.setText("进入投屏");
+            btnEnterScreenCapture.setText(I18n.get("btn.enterCapture"));
             rightBarPanel.setVisible(false);
             controlPanel.setVisible(false);
             hosRemoteDevice = null;
@@ -502,11 +526,11 @@ public class MainForm extends JFrame {
         }
         Device device = (Device) cmbSn.getSelectedItem();
         if (device == null || !device.isOnline()) {
-            MessageUtil.showInfoMessage(MainForm.this, "设备不存在");
+            MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.deviceNotExist"));
             return;
         }
         setTitle("HOScrcpy-" + device);
-        btnEnterScreenCapture.setText("停止投屏");
+        btnEnterScreenCapture.setText(I18n.get("btn.stopCapture"));
         // 如果之前已经投屏过,则进行恢复
         if (hosRemoteDevice != null && hosRemoteDevice.getSn().equals(device.getSn())) {
             multiFunctionLabel.setScreenCapturingMode(true);
@@ -553,14 +577,14 @@ public class MainForm extends JFrame {
             Device device = (Device) cmbSn.getSelectedItem();
             if (device == null || !device.isOnline()) {
                 btnSeeWidget.setSelected(false);
-                MessageUtil.showInfoMessage(MainForm.this, "设备不存在");
+                MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.deviceNotExist"));
                 return;
             }
             if (!device.isOnline()) {
-                MessageUtil.showInfoMessage(MainForm.this, String.format("%s设备连接已断开", device.toString()));
+                MessageUtil.showInfoMessage(MainForm.this, I18n.format("msg.deviceDisconnected", device.toString()));
                 return;
             }
-            btnEnterScreenCapture.setText("进入投屏");
+            btnEnterScreenCapture.setText(I18n.get("btn.enterCapture"));
             btnSeeWidget.setEnabled(false);
             btnRefreshLayout.setEnabled(false);
             btnEnterScreenCapture.setEnabled(false);
@@ -572,7 +596,7 @@ public class MainForm extends JFrame {
                     });
                     future.get(8, TimeUnit.SECONDS);
                 } catch (Exception ex) {
-                    MessageUtil.showInfoMessage(MainForm.this, "结构树获取失败");
+                    MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.layoutFailed"));
                     return;
                 } finally {
                     btnSeeWidget.setEnabled(true);
@@ -585,7 +609,7 @@ public class MainForm extends JFrame {
                 btnRefreshLayout.setEnabled(false);
                 btnSeeWidget.setEnabled(true);
                 btnSeeWidget.setSelected(false);
-                MessageUtil.showInfoMessage(MainForm.this, "结构树获取失败,请重试");
+                MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.layoutFailedRetry"));
                 return;
             }
             // 切换面板
@@ -615,7 +639,7 @@ public class MainForm extends JFrame {
             multiFunctionLabel.setRectangles(Collections.emptyList());
             isFirstTimeEnterScreenCapture = true;
             rightBarPanel.setVisible(false);
-            btnEnterScreenCapture.setText("停止投屏");
+            btnEnterScreenCapture.setText(I18n.get("btn.stopCapture"));
             // 将左半边进行收窄贴边
             if (multiFunctionLabel.getImage() != null) {
                 int height = multiFunctionLabel.getImage().getHeight();
@@ -625,7 +649,7 @@ public class MainForm extends JFrame {
                 setSize((int) resultWidth + 20, getSize().height);
             }
             if (!hosRemoteDevice.isOnline()) {
-                MessageUtil.showInfoMessage(MainForm.this, String.format("%s设备连接已断开", hosRemoteDevice.getSn()));
+                MessageUtil.showInfoMessage(MainForm.this, I18n.format("msg.deviceDisconnected", hosRemoteDevice.getSn()));
             }
         }
     };
@@ -635,14 +659,14 @@ public class MainForm extends JFrame {
         Device device = (Device) cmbSn.getSelectedItem();
         if (device == null || !device.isOnline()) {
             btnSeeWidget.setSelected(false);
-            MessageUtil.showInfoMessage(MainForm.this, "设备不存在");
+            MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.deviceNotExist"));
             return;
         }
         if (!device.isOnline()) {
-            MessageUtil.showInfoMessage(MainForm.this, String.format("%s设备连接已断开", device.toString()));
+            MessageUtil.showInfoMessage(MainForm.this, I18n.format("msg.deviceDisconnected", device.toString()));
             return;
         }
-        btnEnterScreenCapture.setText("进入投屏");
+        btnEnterScreenCapture.setText(I18n.get("btn.enterCapture"));
         btnSeeWidget.setSelected(true);
         // 如果之前没有进行过初始化
         if (!hadInitScreenCapture()) {
@@ -652,7 +676,7 @@ public class MainForm extends JFrame {
                 });
                 future.get(8, TimeUnit.SECONDS);
             } catch (Exception ex) {
-                MessageUtil.showInfoMessage(MainForm.this, "结构树获取失败");
+                MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.layoutFailed"));
                 return;
             } finally {
                 btnSeeWidget.setEnabled(true);
@@ -665,7 +689,7 @@ public class MainForm extends JFrame {
             btnRefreshLayout.setEnabled(false);
             btnSeeWidget.setEnabled(true);
             btnSeeWidget.setSelected(false);
-            MessageUtil.showInfoMessage(MainForm.this, "结构树获取失败,请重试");
+            MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.layoutFailedRetry"));
             return;
         }
 
@@ -686,11 +710,11 @@ public class MainForm extends JFrame {
     private ActionListener btnExpandAllListener = new ActionListener() {
         @Override
         public void actionPerformed(ActionEvent e) {
-            if (btnExpandAll.getText().equals("展开全部")) {
-                btnExpandAll.setText("收起所有");
+            if (btnExpandAll.getText().equals(I18n.get("btn.expandAll"))) {
+                btnExpandAll.setText(I18n.get("btn.collapseAll"));
                 TreeUtil.expandTree(structureTree, new TreePath(structureTreeRoot));
             } else {
-                btnExpandAll.setText("展开全部");
+                btnExpandAll.setText(I18n.get("btn.expandAll"));
                 TreeUtil.collapseTree(structureTree);
             }
             structureTree.updateUI();
@@ -761,7 +785,7 @@ public class MainForm extends JFrame {
         int i = 0;
         attributePanel.removeAll();
         for (Map.Entry<String, String> entry : FIX_ATTRIBUTE_MAP.entrySet()) {
-            addChildrenWidgetPanel(entry.getValue(), jsonStructure == null ? "" : (String) jsonStructure.getAttributes().get(entry.getKey()), i);
+            addChildrenWidgetPanel(I18n.get(entry.getValue()), jsonStructure == null ? "" : (String) jsonStructure.getAttributes().get(entry.getKey()), i);
             i += 2;
         }
 
@@ -897,7 +921,7 @@ public class MainForm extends JFrame {
 
     private boolean dumpLayoutByStream() {
         if (!hosRemoteDevice.isOnline()) {
-            MessageUtil.showInfoMessage(MainForm.this, String.format("%s设备连接已断开", hosRemoteDevice.getSn()));
+            MessageUtil.showInfoMessage(MainForm.this, I18n.format("msg.deviceDisconnected", hosRemoteDevice.getSn()));
             return false;
         }
         try {
@@ -935,7 +959,7 @@ public class MainForm extends JFrame {
                     try {
                         JsonStructure jsonStructure = get();
                         if (jsonStructure == null) {
-                            MessageUtil.showInfoMessage(MainForm.this, "页面结构文件获取失败");
+                            MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.pageLayoutFailed"));
                             return;
                         }
                         multiFunctionLabel.setRectangles(Collections.emptyList());
@@ -953,7 +977,7 @@ public class MainForm extends JFrame {
 
                     } catch (Exception ex) {
                         Log.error(TAG, "can not dump layout", ex);
-                        MessageUtil.showInfoMessage(MainForm.this, "结构文件获取失败,请重试");
+                        MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.layoutFileFailedRetry"));
                     } finally {
                         contentPanel.setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
                     }
@@ -977,7 +1001,7 @@ public class MainForm extends JFrame {
         TreeUtil.findTreeNodeByCondition(treeSearchResult, structureTreeRoot, lastTreeSearchConent, cmbFuzzyMatch.isSelected());
         if (treeSearchResult.isEmpty()) {
             lblCount.setText("0/0");
-            MessageUtil.showInfoMessage(MainForm.this, "没有此节点信息!");
+            MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.noNode"));
             return;
         }
         Object userObject = treeSearchResult.get(0).getUserObject();
@@ -1034,8 +1058,8 @@ public class MainForm extends JFrame {
 
     private final ActionListener menuItemInputLayoutListener = e -> {
         LayoutInputForm layoutInputForm = new LayoutInputForm();
-        Object[] options = {"确定", "取消"};
-        int result = JOptionPane.showOptionDialog(MainForm.this, layoutInputForm.getContentPanel(), "选择文件输入", JOptionPane.YES_NO_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, null);
+        Object[] options = {I18n.get("btn.ok"), I18n.get("btn.cancel")};
+        int result = JOptionPane.showOptionDialog(MainForm.this, layoutInputForm.getContentPanel(), I18n.get("layout.inputTitle"), JOptionPane.YES_NO_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, null);
         if (result != JOptionPane.YES_OPTION) {
             return;
         }
@@ -1049,11 +1073,11 @@ public class MainForm extends JFrame {
             try {
                 jsonStructure = new GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(FileUtil.readFileContent(json), JsonStructure.class);
             } catch (Exception ex) {
-                MessageUtil.showInfoMessage(MainForm.this, "json文件结构不符合要求");
+                MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.jsonInvalid"));
                 return;
             }
             if (jsonStructure == null) {
-                MessageUtil.showInfoMessage(MainForm.this, "json文件解析为空");
+                MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.jsonEmpty"));
                 return;
             }
             if (StringUtils.isBlank((String) jsonStructure.getAttributes().getOrDefault("type", ""))) {
@@ -1080,14 +1104,14 @@ public class MainForm extends JFrame {
             }
         } catch (Exception ex) {
             Log.error(TAG, "input custom file failed", ex);
-            MessageUtil.showInfoMessage(MainForm.this, "自定义文件输入解析失败");
+            MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.customInputFailed"));
         }
     };
 
     private final ActionListener menuItemExportLayoutListener = e -> {
         Device device = (Device) cmbSn.getSelectedItem();
         if (device == null) {
-            MessageUtil.showInfoMessage(MainForm.this, "设备不存在");
+            MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.deviceNotExist"));
             return;
         }
         JFileChooser jFileChooser = new JFileChooser();
@@ -1117,7 +1141,7 @@ public class MainForm extends JFrame {
                     }
                 } else {
                     if (!device.isOnline()) {
-                        MessageUtil.showInfoMessage(MainForm.this, String.format("%s设备连接已断开,无法导出", device.getSn()));
+                        MessageUtil.showInfoMessage(MainForm.this, I18n.format("msg.deviceDisconnectedExport", device.getSn()));
                         return;
                     }
                     // 判断当前设备是否进行过初始化
@@ -1132,7 +1156,7 @@ public class MainForm extends JFrame {
                     }
                     image = device.getScreenshot(null);
                     if (image == null) {
-                        MessageUtil.showInfoMessage(MainForm.this, "图片截取失败");
+                        MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.screenshotFailed"));
                         return;
                     }
                     try {
@@ -1143,16 +1167,16 @@ public class MainForm extends JFrame {
                 }
             });
             future.get(8, TimeUnit.SECONDS);
-            MessageUtil.showInfoMessage(MainForm.this, "导出成功");
+            MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.exportSuccess"));
         } catch (Exception ex) {
             Log.error(TAG, "export layout fail", ex);
-            MessageUtil.showInfoMessage(MainForm.this, "导出失败");
+            MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.exportFailed"));
         }
     };
 
     private final ActionListener btnMouseEventListener = e -> {
         if (hosRemoteDevice == null) {
-            MessageUtil.showInfoMessage(MainForm.this, "请先进入投屏模式再使用此功能");
+            MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.enterCaptureFirst"));
             return;
         }
         if (!btnMouseEvent.isSelected()) {
@@ -1164,7 +1188,7 @@ public class MainForm extends JFrame {
         if (StringUtils.isBlank(uitestVersionResult) || compareUitestVersion("5.1.1.3", uitestVersionResult) > 0) {
             canUseCompleteMouse = false;
             if (isFirstTimeShowMouseTip) {
-                MessageUtil.showInfoMessage(MainForm.this, "当前系统只支持鼠标左右键单机事件,不支持拖拽.\n如需鼠标拖拽,请升级设备系统版本");
+                MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.mouseLimited"));
                 isFirstTimeShowMouseTip = false;
             }
         } else {
@@ -1174,7 +1198,7 @@ public class MainForm extends JFrame {
     };
 
     private final ActionListener btnRebootListener = e -> {
-        int option = JOptionPane.showConfirmDialog(MainForm.this, "是否确认重启?", "是否确认重启", JOptionPane.YES_NO_OPTION);
+        int option = JOptionPane.showConfirmDialog(MainForm.this, I18n.get("msg.rebootConfirm"), I18n.get("msg.rebootTitle"), JOptionPane.YES_NO_OPTION);
         if (option == JOptionPane.YES_OPTION) {
             if (hosRemoteDevice != null) {
                 hosRemoteDevice.executeShellCommand("reboot", 3);
@@ -1206,9 +1230,10 @@ public class MainForm extends JFrame {
         @Override
         public void onException(Throwable throwable) {
             Log.error(TAG, "get h264 error", throwable);
+            stopRegionSelect();
             stopRecording(true, null);
             if (!new Device(hosRemoteDevice.getSn()).isOnline()) {
-                MessageUtil.showInfoMessage(MainForm.this, String.format("%s设备连接已断开", hosRemoteDevice.getSn()));
+                MessageUtil.showInfoMessage(MainForm.this, I18n.format("msg.deviceDisconnected", hosRemoteDevice.getSn()));
             } else if (throwable.getMessage().contains("can not find scrcpy pid")) {
                 // 尝试使用图片流进入
                 CompletableFuture.runAsync(() -> {
@@ -1216,7 +1241,7 @@ public class MainForm extends JFrame {
                 });
                 return;
             } else {
-                MessageUtil.showInfoMessage(MainForm.this, "投屏失败:\n" + throwable);
+                MessageUtil.showInfoMessage(MainForm.this, I18n.format("msg.captureFailed", throwable));
             }
             lblTip.setVisible(false);
             hosRemoteDevice = null;
@@ -1254,18 +1279,18 @@ public class MainForm extends JFrame {
                     dtde.acceptDrop(DnDConstants.ACTION_COPY_OR_MOVE);
                     List transferData = (List) tf.getTransferData(DataFlavor.javaFileListFlavor);
                     if (transferData.size() != 1) {
-                        MessageUtil.showInfoMessage(MainForm.this, "不支持多文件的拖入!");
+                        MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.multiFileDrop"));
                         dtde.dropComplete(true);
                         return;
                     }
                     File f = (File) transferData.get(0);
                     if (!f.exists()) {
-                        MessageUtil.showInfoMessage(MainForm.this, "文件路径不存在");
+                        MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.filePathNotExist"));
                         dtde.dropComplete(true);
                         return;
                     }
                     if (!f.getName().endsWith(".jpeg") && !f.getName().endsWith(".png") && !f.getName().endsWith("jpg") && !f.getName().endsWith(".json")) {
-                        MessageUtil.showInfoMessage(MainForm.this, "只支持jpeg、png、jpg以及json文件的拖入");
+                        MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.dropTypeLimited"));
                         dtde.dropComplete(true);
                         return;
                     }
@@ -1323,11 +1348,11 @@ public class MainForm extends JFrame {
             jsonStructure = new GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(layout, JsonStructure.class);
             layoutJson = layout;
         } catch (Exception ex) {
-            MessageUtil.showInfoMessage(MainForm.this, "json文件结构不符合要求");
+            MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.jsonInvalid"));
             return;
         }
         if (jsonStructure == null) {
-            MessageUtil.showInfoMessage(MainForm.this, "json文件结构解析为空");
+            MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.jsonStructureEmpty"));
             return;
         }
         if (StringUtils.isBlank(jsonStructure.getAttributes().getOrDefault("type", "").toString())) {
@@ -1349,9 +1374,10 @@ public class MainForm extends JFrame {
      * 投屏失败时的恢复动作
      */
     private void doActionWhenScreenCaptureError() {
+        stopRegionSelect();
         hosRemoteDevice = null;
         multiFunctionLabel.setScreenCapturingMode(false);
-        btnEnterScreenCapture.setText("进入投屏");
+        btnEnterScreenCapture.setText(I18n.get("btn.enterCapture"));
         controlPanel.setVisible(false);
         btnRefreshLayout.setEnabled(false);
         btnSeeWidget.setSelected(false);
@@ -1474,51 +1500,245 @@ public class MainForm extends JFrame {
         btnBack.setPreferredSize(new Dimension(30, 30));
         btnMouseEvent.setPreferredSize(new Dimension(30, 30));
         btnReboot.setPreferredSize(new Dimension(30, 30));
-        btnBack.setToolTipText("返回键");
-        btnVolumeDown.setToolTipText("音量减键");
-        btnVolumeUp.setToolTipText("音量加键");
-        btnMouseEvent.setToolTipText("注入鼠标事件");
-        btnPower.setToolTipText("电源键");
-        btnReboot.setToolTipText("重启设备");
-        btnRecord = new JToggleButton("录制");
-        btnRecord.setToolTipText("录制屏幕为MP4");
+        btnBack.setToolTipText(I18n.get("tip.back"));
+        btnVolumeDown.setToolTipText(I18n.get("tip.volumeDown"));
+        btnVolumeUp.setToolTipText(I18n.get("tip.volumeUp"));
+        btnMouseEvent.setToolTipText(I18n.get("tip.mouse"));
+        btnPower.setToolTipText(I18n.get("tip.power"));
+        btnReboot.setToolTipText(I18n.get("tip.reboot"));
+        btnRecord = new JToggleButton();
+        try {
+            BufferedImage recordBase = ImageIO.read(new ByteArrayInputStream(FileUtil.readResourceFileByteArray("pic/Record.png")));
+            recordIconIdle = new ImageIcon(recordBase);
+            recordIconRed = recolorRed(recordBase);
+        } catch (IOException ex) {
+            Log.error(TAG, "load record icon fail", ex);
+        }
+        btnRecord.setIcon(recordIconIdle);
+        btnRecord.setToolTipText(I18n.get("tip.record"));
+        btnRecord.setPreferredSize(new Dimension(30, 30));
         btnRecord.setEnabled(false);
-        // 与"刷新控件"按钮大小保持一致
-        btnRecord.setPreferredSize(btnRefreshLayout.getPreferredSize());
-        // 录制按钮放入顶部工具栏"刷新控件"之后(不改.form,运行时调整布局):
-        // 原占位JLabel移到行尾作横向弹簧,三个按钮单行紧邻排列
+        // 顶部工具栏恢复双按钮布局(录制按钮移入右侧控件区),占位JLabel作横向弹簧
         GridBagLayout toolBarLayout = (GridBagLayout) layoutToolBar.getLayout();
         for (Component c : layoutToolBar.getComponents()) {
             if (c instanceof JLabel) {
                 GridBagConstraints glue = toolBarLayout.getConstraints(c);
-                glue.gridx = 3;
+                glue.gridx = 2;
                 glue.gridy = 0;
+                glue.weightx = 1;
                 glue.weighty = 0;
                 toolBarLayout.setConstraints(c, glue);
             }
         }
         GridBagConstraints seeGbc = toolBarLayout.getConstraints(btnSeeWidget);
+        seeGbc.gridx = 0;
         seeGbc.gridy = 0;
+        seeGbc.weightx = 0;
         seeGbc.weighty = 0;
         toolBarLayout.setConstraints(btnSeeWidget, seeGbc);
         GridBagConstraints refreshGbc = toolBarLayout.getConstraints(btnRefreshLayout);
+        refreshGbc.gridx = 1;
         refreshGbc.gridy = 0;
+        refreshGbc.weightx = 0;
         refreshGbc.weighty = 0;
         toolBarLayout.setConstraints(btnRefreshLayout, refreshGbc);
-        GridBagConstraints recordGbc = new GridBagConstraints();
-        recordGbc.gridx = 2;
-        recordGbc.gridy = 0;
-        recordGbc.anchor = GridBagConstraints.WEST;
-        recordGbc.fill = GridBagConstraints.NONE;
-        recordGbc.weightx = 0;
-        recordGbc.weighty = 0;
-        layoutToolBar.add(btnRecord, recordGbc);
         btnRecord.addActionListener(btnRecordListener);
         updateRecordButton();
+        initScreenshotButtons();
     }
+
+    /** 录制中图标:红色摄像机+下方叠加mm:ss计时,保持30x30按钮尺寸 */
+    private ImageIcon buildRecordingIcon(long sec) {
+        BufferedImage img = new BufferedImage(30, 30, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.drawImage(recordIconRed, 6, 1, null);
+        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 9));
+        g.setColor(Color.RED);
+        String time = String.format("%02d:%02d", sec / 60, sec % 60);
+        FontMetrics metrics = g.getFontMetrics();
+        g.drawString(time, (30 - metrics.stringWidth(time)) / 2, 28);
+        g.dispose();
+        return new ImageIcon(img);
+    }
+
+    private BufferedImage recolorRed(BufferedImage src) {
+        BufferedImage out = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        int redRgb = Color.RED.getRGB() & 0x00FFFFFF;
+        for (int y = 0; y < src.getHeight(); y++) {
+            for (int x = 0; x < src.getWidth(); x++) {
+                int alpha = (src.getRGB(x, y) >>> 24) & 0xFF;
+                if (alpha > 0) {
+                    out.setRGB(x, y, (alpha << 24) | redRgb);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** 截图按钮放入右侧按钮区现有按钮下方(不改.form,运行时调整布局),纵向弹簧移到末尾 */
+    private void initScreenshotButtons() {
+        btnFullScreenshot = new JButton();
+        btnFullScreenshot.setIcon(new ImageIcon(FileUtil.readResourceFileByteArray("pic/FullScreenshot.png")));
+        btnFullScreenshot.setToolTipText(I18n.get("tip.fullScreenshot"));
+        btnFullScreenshot.setPreferredSize(new Dimension(30, 30));
+        btnRegionScreenshot = new JToggleButton();
+        btnRegionScreenshot.setIcon(new ImageIcon(FileUtil.readResourceFileByteArray("pic/RegionScreenshot.png")));
+        btnRegionScreenshot.setToolTipText(I18n.get("tip.regionScreenshot"));
+        btnRegionScreenshot.setPreferredSize(new Dimension(30, 30));
+        GridBagLayout controlLayout = (GridBagLayout) controlPanel.getLayout();
+        for (Component c : controlPanel.getComponents()) {
+            GridBagConstraints gbc = controlLayout.getConstraints(c);
+            if (gbc.weighty == 1.0) {
+                gbc.gridy = 9;
+                controlLayout.setConstraints(c, gbc);
+            }
+        }
+        GridBagConstraints recordGbc = new GridBagConstraints();
+        recordGbc.gridx = 0;
+        recordGbc.gridy = 6;
+        recordGbc.fill = GridBagConstraints.HORIZONTAL;
+        recordGbc.weightx = 0;
+        recordGbc.weighty = 0;
+        controlPanel.add(btnRecord, recordGbc);
+        GridBagConstraints fullGbc = new GridBagConstraints();
+        fullGbc.gridx = 0;
+        fullGbc.gridy = 7;
+        fullGbc.fill = GridBagConstraints.HORIZONTAL;
+        fullGbc.weightx = 0;
+        fullGbc.weighty = 0;
+        controlPanel.add(btnFullScreenshot, fullGbc);
+        GridBagConstraints regionGbc = new GridBagConstraints();
+        regionGbc.gridx = 0;
+        regionGbc.gridy = 8;
+        regionGbc.fill = GridBagConstraints.HORIZONTAL;
+        regionGbc.weightx = 0;
+        regionGbc.weighty = 0;
+        controlPanel.add(btnRegionScreenshot, regionGbc);
+        btnFullScreenshot.addActionListener(btnFullScreenshotListener);
+        btnRegionScreenshot.addActionListener(btnRegionScreenshotListener);
+    }
+
+    private void stopRegionSelect() {
+        if (btnRegionScreenshot != null) {
+            btnRegionScreenshot.setSelected(false);
+        }
+        multiFunctionLabel.setRegionSelectMode(false);
+    }
+
+    private File chooseScreenshotSaveFile(String defaultName) {
+        File dir = new File(System.getProperty("user.dir"), "screenshots");
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+        JFileChooser chooser = new JFileChooser(dir);
+        chooser.setSelectedFile(new File(dir, defaultName));
+        if (chooser.showSaveDialog(MainForm.this) != JFileChooser.APPROVE_OPTION) {
+            return null;
+        }
+        File file = chooser.getSelectedFile();
+        String lowerName = file.getName().toLowerCase();
+        if (!lowerName.endsWith(".jpeg") && !lowerName.endsWith(".jpg")) {
+            file = new File(file.getParentFile(), file.getName() + ".jpeg");
+        }
+        return file;
+    }
+
+    private final ActionListener btnFullScreenshotListener = e -> {
+        Device device = (Device) cmbSn.getSelectedItem();
+        if (device == null || !device.isOnline()) {
+            MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.deviceNotExist"));
+            return;
+        }
+        // 前置:先弹窗选择保存位置
+        String defaultName = "HOScrcpy_" + device.getSn().replace(':', '_') + "_"
+                + new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date()) + ".jpeg";
+        File saveFile = chooseScreenshotSaveFile(defaultName);
+        if (saveFile == null) {
+            return;
+        }
+        btnFullScreenshot.setEnabled(false);
+        CompletableFuture.runAsync(() -> {
+            // Device.getScreenshot内部:rm旧图 -> snapshot_display -> hdc file recv -> ImageIO.read
+            BufferedImage image = device.getScreenshot(saveFile);
+            SwingUtilities.invokeLater(() -> {
+                btnFullScreenshot.setEnabled(true);
+                if (image == null) {
+                    MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.screenshotFailed"));
+                } else {
+                    MessageUtil.showInfoMessage(MainForm.this, I18n.format("msg.screenshotSaved", saveFile.getAbsolutePath()));
+                }
+            });
+        });
+    };
+
+    private final ActionListener btnRegionScreenshotListener = e -> {
+        if (btnRegionScreenshot.isSelected()) {
+            // 前置:已有投屏/加载的图像,不向设备重新抓图
+            if (multiFunctionLabel.getImage() == null) {
+                btnRegionScreenshot.setSelected(false);
+                MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.noImageForRegion"));
+                return;
+            }
+            multiFunctionLabel.setRegionSelectMode(true);
+        } else {
+            multiFunctionLabel.setRegionSelectMode(false);
+        }
+    };
+
+    private final RegionSelectCallBack regionSelectCallBack = region -> {
+        stopRegionSelect();
+        BufferedImage image = multiFunctionLabel.getImage();
+        if (image == null) {
+            return;
+        }
+        String defaultName = "HOScrcpy_region_" + new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date()) + ".jpeg";
+        File saveFile = chooseScreenshotSaveFile(defaultName);
+        if (saveFile == null) {
+            return;
+        }
+        try {
+            // region已是原图坐标,直接裁剪保存
+            BufferedImage cropped = image.getSubimage(region.x, region.y, region.width, region.height);
+            ImageIO.write(cropped, "jpeg", saveFile);
+            MessageUtil.showInfoMessage(MainForm.this, I18n.format("msg.screenshotSaved", saveFile.getAbsolutePath()));
+        } catch (Exception ex) {
+            Log.error(TAG, "save region screenshot fail", ex);
+            MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.screenshotFailed"));
+        }
+    };
 
     private void updateRecordButton() {
         btnRecord.setEnabled(hosRemoteDevice != null && multiFunctionLabel.isScreenCapturingMode() && !usingImageStream);
+    }
+
+    private void switchLanguage(String lang) {
+        if (lang.equals(I18n.getLanguage())) {
+            return;
+        }
+        I18n.setLanguage(lang);
+        refreshLanguage();
+    }
+
+    /** 语言切换后即时刷新界面文案(不改.form,运行时覆盖) */
+    private void refreshLanguage() {
+        I18n.applyTo(contentPanel);
+        menu.setText(I18n.get("menu"));
+        menuItemSetting.setText(I18n.get("menu.setting"));
+        menuItemRemoteIpManager.setText(I18n.get("menu.remote"));
+        menuItemInputLayout.setText(I18n.get("menu.importLayout"));
+        menuItemExportLayout.setText(I18n.get("menu.exportLayout"));
+        // 录制计时显示在图标与tooltip上,tooltip按当前语言重新格式化
+        if (recordTimer != null) {
+            long sec = (System.currentTimeMillis() - recordStartMillis) / 1000;
+            btnRecord.setToolTipText(I18n.format("record.stop.time", sec / 60, sec % 60));
+        } else {
+            btnRecord.setToolTipText(I18n.get("tip.record"));
+        }
+        multiFunctionLabel.refreshTipMessage();
+        contentPanel.revalidate();
+        contentPanel.repaint();
     }
 
     private final ActionListener btnRecordListener = e -> {
@@ -1528,7 +1748,7 @@ public class MainForm extends JFrame {
         }
         Device device = (Device) cmbSn.getSelectedItem();
         if (device == null || hosRemoteDevice == null) {
-            MessageUtil.showInfoMessage(MainForm.this, "请先进入视频流投屏再使用录制");
+            MessageUtil.showInfoMessage(MainForm.this, I18n.get("msg.recordVideoFirst"));
             return;
         }
         File dir = new File(System.getProperty("user.dir"), "recordings");
@@ -1552,14 +1772,12 @@ public class MainForm extends JFrame {
         if (recordTimer != null) {
             recordTimer.stop();
         }
-        btnRecord.setForeground(Color.RED);
-        btnRecord.setText("停止录制 00:00");
-        // 录制中按文本自适应宽度,保证计时完整显示(高度仍与工具栏按钮一致)
-        btnRecord.setPreferredSize(null);
-        btnRecord.revalidate();
+        btnRecord.setIcon(buildRecordingIcon(0));
+        btnRecord.setToolTipText(I18n.format("record.stop.time", 0, 0));
         recordTimer = new javax.swing.Timer(1000, ev -> {
             long sec = (System.currentTimeMillis() - recordStartMillis) / 1000;
-            btnRecord.setText(String.format("停止录制 %02d:%02d", sec / 60, sec % 60));
+            btnRecord.setIcon(buildRecordingIcon(sec));
+            btnRecord.setToolTipText(I18n.format("record.stop.time", sec / 60, sec % 60));
         });
         recordTimer.start();
     };
@@ -1577,20 +1795,17 @@ public class MainForm extends JFrame {
             recordTimer.stop();
             recordTimer = null;
         }
-        btnRecord.setForeground(Color.BLACK);
-        btnRecord.setText("录制");
+        btnRecord.setIcon(recordIconIdle);
+        btnRecord.setToolTipText(I18n.get("tip.record"));
         btnRecord.setSelected(false);
-        // 恢复与"刷新控件"一致的大小
-        btnRecord.setPreferredSize(btnRefreshLayout.getPreferredSize());
-        btnRecord.revalidate();
         String msg;
         if (f != null) {
-            msg = (auto ? "录制已自动停止并保存: " : "录制已保存: ") + f.getAbsolutePath();
+            msg = I18n.get(auto ? "record.saved.auto" : "record.saved") + f.getAbsolutePath();
         } else {
-            msg = "录制已停止，未生成文件" + (reason == null ? "（未捕获到关键帧）" : "");
+            msg = I18n.get("record.stopped.noFile") + (reason == null ? I18n.get("record.noKeyframe") : "");
         }
         if (StringUtils.isNotBlank(reason)) {
-            msg += "\n原因: " + reason;
+            msg += I18n.format("record.reason", reason);
         }
         MessageUtil.showInfoMessage(MainForm.this, msg);
     }
@@ -1634,7 +1849,7 @@ public class MainForm extends JFrame {
     };
 
     private final ActionListener btnRemoteIpManagerListener = e -> {
-        RemoteManager remoteManager = new RemoteManager(MainForm.this, "管理远程IP");
+        RemoteManager remoteManager = new RemoteManager(MainForm.this, I18n.get("remote.title"));
         remoteManager.setSize(400, 600);
         remoteManager.setLocationRelativeTo(MainForm.this);
         remoteManager.setVisible(true);
@@ -1642,10 +1857,10 @@ public class MainForm extends JFrame {
 
     private void startScreenCaptureByImageMode() {
         usingImageStream = true;
-        stopRecording(true, "已切换图片流模式");
+        stopRecording(true, I18n.get("record.reason.imageMode"));
         updateRecordButton();
         lblTip.setVisible(true);
-        lblTip.setText("当前使用图片流投屏模式");
+        lblTip.setText(I18n.get("tip.imageMode"));
         hosRemoteDevice.stopImageScreenCapture();
         hosRemoteDevice.startImageScreenCapture(new ScreenCapCallback() {
             @Override
@@ -1666,7 +1881,8 @@ public class MainForm extends JFrame {
             @Override
             public void onException(Throwable throwable) {
                 Log.error(TAG, "get image error", throwable);
-                MessageUtil.showInfoMessage(MainForm.this, "获取图片流失败:\n" + throwable);
+                stopRegionSelect();
+                MessageUtil.showInfoMessage(MainForm.this, I18n.format("msg.imageStreamFailed", throwable));
                 hosRemoteDevice = null;
                 multiFunctionLabel.setScreenCapturingMode(false);
                 controlPanel.setVisible(false);
