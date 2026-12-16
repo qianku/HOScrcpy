@@ -1,5 +1,6 @@
 package forms;
 
+import utils.I18n;
 import utils.SettingUtil;
 
 import javax.swing.*;
@@ -13,10 +14,10 @@ public class SettingDialog extends JDialog {
     private MainForm mainForm;
 
     public SettingDialog(MainForm mainForm) {
-        super(mainForm, "设置", true);
-        setTitle("设置");
+        super(mainForm, I18n.get("setting.title"), true);
         this.mainForm = mainForm;
         setContentPane(contentPanel);
+        I18n.applyTo(contentPanel);
         btnOK.addActionListener(btnOKListener);
         btnCancel.addActionListener(btnCancelListener);
         boolean useVideoStream = SettingUtil.useVideoStream();

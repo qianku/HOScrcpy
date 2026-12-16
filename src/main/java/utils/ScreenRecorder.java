@@ -67,7 +67,7 @@ public class ScreenRecorder {
         try {
             if (headerWritten && (width != headerW || height != headerH)) {
                 stop(); // 先正常收尾保存已录内容
-                lastError = new java.io.IOException("设备分辨率变化，录制已自动停止");
+                lastError = new java.io.IOException(I18n.get("record.resolutionChanged"));
                 return;
             }
             lastFeedW = width;

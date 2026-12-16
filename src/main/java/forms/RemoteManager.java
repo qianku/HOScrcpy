@@ -1,6 +1,7 @@
 package forms;
 
 import org.apache.commons.lang3.StringUtils;
+import utils.I18n;
 import utils.MessageUtil;
 import utils.SettingUtil;
 import utils.TreeUtil;
@@ -28,10 +29,11 @@ public class RemoteManager extends JDialog {
     public RemoteManager(Frame owner, String title) {
         super(owner, title, true);
         setContentPane(contentPanel);
+        I18n.applyTo(contentPanel);
         setModal(true);
         dialog = this;
         this.owner = owner;
-        setTitle("管理远程IP");
+        setTitle(I18n.get("remote.title"));
 
         // 创建树节点
         for (String s : SettingUtil.getRemoteIp()) {
@@ -89,7 +91,7 @@ public class RemoteManager extends JDialog {
         // 获取当前选中的树节点
         DefaultMutableTreeNode treeNode = (DefaultMutableTreeNode) tree.getLastSelectedPathComponent();
         if (treeNode == null) {
-            MessageUtil.showInfoMessage(owner, "请先选中需要删除的IP");
+            MessageUtil.showInfoMessage(owner, I18n.get("msg.selectIpFirst"));
             return;
         }
         DefaultTreeModel model = (DefaultTreeModel) tree.getModel();
@@ -100,14 +102,14 @@ public class RemoteManager extends JDialog {
     };
 
     private String getUserInput() {
-        JDialog dialog = new JDialog(this, "输入远程ip", true);
+        JDialog dialog = new JDialog(this, I18n.get("remote.inputTitle"), true);
         dialog.setLocationRelativeTo(this);
         JPanel panel = new JPanel();
         panel.setLayout(new FlowLayout());
         dialog.setContentPane(panel);
 
         JTextField jTextField = new JTextField(20);
-        JButton jButton = new JButton("确定");
+        JButton jButton = new JButton(I18n.get("btn.ok"));
         panel.add(jTextField);
         panel.add(jButton);
 
