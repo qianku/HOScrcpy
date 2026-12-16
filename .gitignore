@@ -44,3 +44,7 @@ hosscrcpy-1.0.4-beta.jar
 
 ### 本地文档,不入库 ###
 docs/
+recordings/
+screenshots/
+temp/
+/HOScrcpyConfig.json

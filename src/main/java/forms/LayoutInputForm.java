@@ -1,6 +1,7 @@
 package forms;
 
 import org.apache.commons.lang3.StringUtils;
+import utils.I18n;
 import utils.MessageUtil;
 
 import javax.swing.*;
@@ -23,6 +24,7 @@ public class LayoutInputForm extends JFrame {
 
 
     public LayoutInputForm() {
+        I18n.applyTo(contentPanel);
         btnJsonSearch.addActionListener(btnJsonSearchListener);
         btnOK.addActionListener(btnOKListener);
         btnCancel.addActionListener(btnCancelListener);
@@ -49,7 +51,7 @@ public class LayoutInputForm extends JFrame {
 
             @Override
             public String getDescription() {
-                return "选择json文件";
+                return I18n.get("layout.selectJson");
             }
         });
         int dialog = fileChooser.showOpenDialog(contentPanel);
@@ -57,7 +59,7 @@ public class LayoutInputForm extends JFrame {
             try {
                 txtJsonPath.setText(fileChooser.getSelectedFile().getCanonicalPath());
             } catch (Exception ex) {
-                MessageUtil.showInfoMessage(contentPanel,"获取json文件路径失败");
+                MessageUtil.showInfoMessage(contentPanel, I18n.get("msg.jsonPathFailed"));
             }
         }
     };
@@ -73,7 +75,7 @@ public class LayoutInputForm extends JFrame {
 
             @Override
             public String getDescription() {
-                return "选择图片文件";
+                return I18n.get("layout.selectPic");
             }
         });
         int dialog = fileChooser.showOpenDialog(contentPanel);
@@ -81,7 +83,7 @@ public class LayoutInputForm extends JFrame {
             try {
                 txtPicPath.setText(fileChooser.getSelectedFile().getCanonicalPath());
             } catch (Exception ex) {
-                MessageUtil.showInfoMessage(contentPanel, "获取图片文件路径失败");
+                MessageUtil.showInfoMessage(contentPanel, I18n.get("msg.picPathFailed"));
             }
         }
     };
@@ -91,11 +93,11 @@ public class LayoutInputForm extends JFrame {
         picPath = txtPicPath.getText().trim();
         File f = new File(picPath);
         if (StringUtils.isEmpty(picPath) || !f.exists()) {
-            MessageUtil.showInfoMessage(contentPanel,"图片路径不存在");
+            MessageUtil.showInfoMessage(contentPanel, I18n.get("msg.picNotExist"));
             return false;
         }
         if (!picPath.endsWith(".png") && !picPath.endsWith(".jpeg") && !picPath.endsWith(".jpg")) {
-            MessageUtil.showInfoMessage(contentPanel,"请选择png,jpeg或jpg格式的图片");
+            MessageUtil.showInfoMessage(contentPanel, I18n.get("msg.picFormat"));
             return false;
         }
         return true;
@@ -105,11 +107,11 @@ public class LayoutInputForm extends JFrame {
         jsonPath = txtJsonPath.getText().trim();
         File f = new File(jsonPath);
         if (StringUtils.isEmpty(jsonPath) || !f.exists()) {
-            MessageUtil.showInfoMessage(contentPanel,"json文件路径不存在");
+            MessageUtil.showInfoMessage(contentPanel, I18n.get("msg.jsonNotExist"));
             return false;
         }
         if (!jsonPath.endsWith(".json")) {
-            MessageUtil.showInfoMessage(contentPanel,"请选择正确的json文件");
+            MessageUtil.showInfoMessage(contentPanel, I18n.get("msg.jsonFormat"));
             return false;
         }
         return true;

@@ -1,11 +1,13 @@
 package utils.swing;
 
 import org.apache.commons.lang3.StringUtils;
+import utils.I18n;
 import utils.KeyCodeUtil;
 import utils.callbacks.ActualTimeControlCallBack;
 import utils.callbacks.DumpLayoutCallBack;
 import utils.callbacks.KeyBoardCallBack;
 import utils.callbacks.MouseWheelCallBack;
+import utils.callbacks.RegionSelectCallBack;
 
 import javax.swing.*;
 import java.awt.*;
@@ -16,22 +18,32 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class MultiFunctionLabel extends JTextField {
-    public static final String DEFAULT_TIP_MESSAGE = "可以将单个图片或控件树json文件拖动到此处";
-    public static final String STREAM_INIT_TIP_MESSAGE = "画面初始化中,请等待...";
-    public static final String STREAM_READY_TIP_MESSAGE = "视频流准备完成,如无画面请点击电源键按钮";
+    public static final String DEFAULT_TIP_MESSAGE = "tip.default";
+    public static final String STREAM_INIT_TIP_MESSAGE = "tip.streamInit";
+    public static final String STREAM_READY_TIP_MESSAGE = "tip.streamReady";
     private BufferedImage image;
     private ActualTimeControlCallBack actualTimeControlCallBack;
     private MouseWheelCallBack mouseWheelCallBack;
     private DumpLayoutCallBack dumpLayoutCallBack;
     private KeyBoardCallBack keyBoardCallBack;
+    private RegionSelectCallBack regionSelectCallBack;
+    private boolean regionSelectMode = false;
+    private Point regionStart;
+    private Rectangle regionSelection;
     private boolean screenCapturingMode = false;
     private Dimension currentSize = new Dimension();
     private List<Rectangle> rectangles = new ArrayList<>();
     private Rectangle scaleRectangle;
     private String tipMessage = "";
 
-    public void setTipMessage(String tipMessage) {
-        this.tipMessage = tipMessage;
+    public void setTipMessage(String tipMessageKey) {
+        this.tipMessage = I18n.get(tipMessageKey);
+        repaint();
+    }
+
+    /** 语言切换后按当前语言重绘提示文案 */
+    public void refreshTipMessage() {
+        this.tipMessage = I18n.translateValue(tipMessage);
         repaint();
     }
 
@@ -41,6 +53,23 @@ public class MultiFunctionLabel extends JTextField {
 
     public void setKeyBoardCallBack(KeyBoardCallBack keyBoardCallBack) {
         this.keyBoardCallBack = keyBoardCallBack;
+    }
+
+    public void setRegionSelectCallBack(RegionSelectCallBack regionSelectCallBack) {
+        this.regionSelectCallBack = regionSelectCallBack;
+    }
+
+    /** 区域截图框选模式:开启后鼠标拖拽只画选择框,不向设备注入事件 */
+    public void setRegionSelectMode(boolean regionSelectMode) {
+        this.regionSelectMode = regionSelectMode;
+        this.regionStart = null;
+        this.regionSelection = null;
+        setCursor(Cursor.getPredefinedCursor(regionSelectMode ? Cursor.CROSSHAIR_CURSOR : Cursor.DEFAULT_CURSOR));
+        repaint();
+    }
+
+    public boolean isRegionSelectMode() {
+        return regionSelectMode;
     }
 
     public boolean isScreenCapturingMode() {
@@ -56,8 +85,11 @@ public class MultiFunctionLabel extends JTextField {
     }
 
     public void setImage(BufferedImage image) {
-        tipMessage = image == null ? DEFAULT_TIP_MESSAGE : "";
+        tipMessage = image == null ? I18n.get(DEFAULT_TIP_MESSAGE) : "";
         this.image = image;
+        if (image == null && regionSelectMode) {
+            setRegionSelectMode(false);
+        }
         repaint();
     }
 
@@ -91,7 +123,7 @@ public class MultiFunctionLabel extends JTextField {
         addMouseWheelListener(new MouseWheelListener() {
             @Override
             public void mouseWheelMoved(MouseWheelEvent e) {
-                if (mouseWheelCallBack != null && isScreenCapturingMode()) {
+                if (mouseWheelCallBack != null && isScreenCapturingMode() && !regionSelectMode) {
                     mouseWheelCallBack.onMouseWheelChange(e.getPoint(), e.getWheelRotation() != 1);
                 }
             }
@@ -100,6 +132,14 @@ public class MultiFunctionLabel extends JTextField {
             @Override
             public void mousePressed(MouseEvent e) {
                 requestFocus();
+                if (regionSelectMode) {
+                    if (image != null) {
+                        regionStart = clampToImage(e.getPoint());
+                        regionSelection = new Rectangle(regionStart);
+                        repaint();
+                    }
+                    return;
+                }
                 if (isScreenCapturingMode()) {
                     if (actualTimeControlCallBack != null) {
                         actualTimeControlCallBack.onMouseDown(e, MultiFunctionLabel.this);
@@ -114,6 +154,18 @@ public class MultiFunctionLabel extends JTextField {
 
             @Override
             public void mouseReleased(MouseEvent e) {
+                if (regionSelectMode) {
+                    if (regionSelection != null && regionSelectCallBack != null) {
+                        Rectangle region = toImageCoordinates(regionSelection);
+                        if (region != null && region.width > 0 && region.height > 0) {
+                            regionSelectCallBack.onRegionSelected(region);
+                        }
+                    }
+                    regionStart = null;
+                    regionSelection = null;
+                    repaint();
+                    return;
+                }
                 if (screenCapturingMode && actualTimeControlCallBack != null) {
                     actualTimeControlCallBack.onMouseUp(e, MultiFunctionLabel.this);
                 }
@@ -124,6 +176,17 @@ public class MultiFunctionLabel extends JTextField {
 
             @Override
             public void mouseDragged(MouseEvent e) {
+                if (regionSelectMode) {
+                    if (regionStart != null) {
+                        Point current = clampToImage(e.getPoint());
+                        int x = Math.min(regionStart.x, current.x);
+                        int y = Math.min(regionStart.y, current.y);
+                        regionSelection = new Rectangle(x, y,
+                                Math.abs(current.x - regionStart.x), Math.abs(current.y - regionStart.y));
+                        repaint();
+                    }
+                    return;
+                }
                 if (screenCapturingMode && actualTimeControlCallBack != null) {
                     actualTimeControlCallBack.onMouseMove(e, MultiFunctionLabel.this, true);
                 }
@@ -131,7 +194,7 @@ public class MultiFunctionLabel extends JTextField {
 
             @Override
             public void mouseMoved(MouseEvent e) {
-                if (getImage() == null) {
+                if (getImage() == null || regionSelectMode) {
                     return;
                 }
                 if (screenCapturingMode && actualTimeControlCallBack != null) {
@@ -143,7 +206,7 @@ public class MultiFunctionLabel extends JTextField {
         addKeyListener(new KeyAdapter() {
             @Override
             public void keyPressed(KeyEvent e) {
-                if (e.getKeyCode() == KeyEvent.VK_SHIFT || !screenCapturingMode
+                if (e.getKeyCode() == KeyEvent.VK_SHIFT || !screenCapturingMode || regionSelectMode
                         || !KeyCodeUtil.isSupport(e) || keyBoardCallBack == null) {
                     return;
                 }
@@ -186,6 +249,44 @@ public class MultiFunctionLabel extends JTextField {
     }
 
 
+    /** 图像在组件内的实际显示区域(与paintComponent的缩放居中逻辑一致) */
+    private Rectangle getImageDisplayBounds() {
+        if (image == null) {
+            return null;
+        }
+        double aspectRatio = 1.0 * image.getWidth() / image.getHeight();
+        int imgSizeWidth = (int) Math.min(getWidth(), aspectRatio * getHeight());
+        int imgSizeHeight = (int) (imgSizeWidth / aspectRatio);
+        int startX = (getWidth() - imgSizeWidth) / 2;
+        int startY = (getHeight() - imgSizeHeight) / 2;
+        return new Rectangle(startX, startY, imgSizeWidth, imgSizeHeight);
+    }
+
+    private Point clampToImage(Point point) {
+        Rectangle bounds = getImageDisplayBounds();
+        if (bounds == null) {
+            return point;
+        }
+        int x = Math.max(bounds.x, Math.min(point.x, bounds.x + bounds.width));
+        int y = Math.max(bounds.y, Math.min(point.y, bounds.y + bounds.height));
+        return new Point(x, y);
+    }
+
+    /** 显示坐标的选择框按缩放比换算回原图坐标,并裁剪到原图边界内 */
+    private Rectangle toImageCoordinates(Rectangle display) {
+        Rectangle bounds = getImageDisplayBounds();
+        if (bounds == null || bounds.width <= 0 || bounds.height <= 0) {
+            return null;
+        }
+        double scaleX = 1.0 * image.getWidth() / bounds.width;
+        double scaleY = 1.0 * image.getHeight() / bounds.height;
+        int x = Math.max(0, Math.min((int) Math.round((display.x - bounds.x) * scaleX), image.getWidth() - 1));
+        int y = Math.max(0, Math.min((int) Math.round((display.y - bounds.y) * scaleY), image.getHeight() - 1));
+        int width = Math.min((int) Math.round(display.width * scaleX), image.getWidth() - x);
+        int height = Math.min((int) Math.round(display.height * scaleY), image.getHeight() - y);
+        return new Rectangle(x, y, width, height);
+    }
+
     @Override
     protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g;
@@ -212,6 +313,14 @@ public class MultiFunctionLabel extends JTextField {
                             (int) (rectangle.getHeight() * scaleHeightRatio * 1f));
                     g2.drawRoundRect(scaleRectangle.x, scaleRectangle.y, scaleRectangle.width, scaleRectangle.height, 5, 5);
                 }
+            }
+            if (regionSelection != null) {
+                g2.setColor(new Color(0, 120, 215, 50));
+                g2.fillRect(regionSelection.x, regionSelection.y, regionSelection.width, regionSelection.height);
+                g2.setColor(new Color(0, 120, 215));
+                g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,
+                        10f, new float[]{6f, 4f}, 0f));
+                g2.drawRect(regionSelection.x, regionSelection.y, regionSelection.width, regionSelection.height);
             }
         }
         if (StringUtils.isNotEmpty(tipMessage)) {

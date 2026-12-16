@@ -13,6 +13,7 @@ import java.util.HashSet;
 public class SettingUtil {
     private static final String TAG = "SettingUtil";
     public static final String USE_VIDEO_STREAM = "useVideoStream"; // 是否使用视频流投屏模式
+    public static final String LANGUAGE = "language"; // 界面语言 zh/en
     private static final File configFile = new File(System.getProperty("user.dir"), "HOScrcpyConfig.json");
     private static MainForm mainForm;
     private static HashMap<String, String> SCREEN_CAPTURE_PARAM_MAPPER = new HashMap<>();
@@ -20,13 +21,16 @@ public class SettingUtil {
     private static final HashSet<String> REMOTE_IP_MAP = new HashSet<>();
 
 
-    private static boolean useVideoStream = true;
+    // 初始值取自配置文件,避免其他入口调用saveConfig时把已保存的设置重置为默认值
+    private static boolean useVideoStream = !"false".equals(getSaveSettingByKey(USE_VIDEO_STREAM));
+    private static String language = "zh";
 
     public static void saveConfig() {
         try {
             ObjectNode objectNode = OBJECT_MAPPER.createObjectNode();
             saveIp(objectNode);
             objectNode.put(USE_VIDEO_STREAM, useVideoStream);
+            objectNode.put(LANGUAGE, language);
             FileUtil.createFileByString(configFile, objectNode.toString());
         } catch (Exception ex) {
             Log.info(TAG, "save config file error: " + ex.getMessage());
@@ -43,6 +47,15 @@ public class SettingUtil {
             return true;
         }
         return value.equals("true");
+    }
+
+    public static void setLanguage(String language) {
+        SettingUtil.language = language;
+    }
+
+    public static String getLanguage() {
+        String value = getSaveSettingByKey(LANGUAGE);
+        return value == null ? language : value;
     }
 
     public static String getSaveSettingByKey(String key) {
