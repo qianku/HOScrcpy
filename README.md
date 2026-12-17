@@ -127,4 +127,4 @@ demo原理：通过在本地创建一个WebSocket服务端启动投屏服务，�
 PS：静止画面下不会自动刷新，可以滑动下手机看看
 
 ## 获取途径
-如需获取最新版请联系 liguangjie1@huawei.com, litiance@huawei.com, guoxuanda@huawei.com
+如需获取最新版请联系 357059570@qq.com
