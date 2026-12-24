@@ -19,8 +19,8 @@
 
 | 文件名 | 适用机型 |
 | --- | --- |
-| `HOScrcpy-全内置零安装-Intel版.dmg` | Intel 处理器（x86_64）Mac |
-| `HOScrcpy-全内置零安装-ARM64版.dmg` | Apple Silicon（M1/M2/M3/M4 等，arm64）Mac |
+| `HOScrcpy-1.0.0-macOS-Intel.dmg` | Intel 处理器（x86_64）Mac |
+| `HOScrcpy-1.0.0-macOS-ARM64.dmg` | Apple Silicon（M1/M2/M3/M4 等，arm64）Mac |
 
 首次打开方法（应用未做 Apple 付费开发者签名，属正常现象）：
 
