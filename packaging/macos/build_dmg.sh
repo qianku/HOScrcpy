@@ -3,7 +3,7 @@
 # 用法示例：
 #   ./packaging/macos/build_dmg.sh --arch x86_64 --jar target/HOScrcpy-1.0-SNAPSHOT.jar \
 #     --sdk-jar target/lib/hosScrcpy-1.0.20-beta.jar --jre /path/to/jre --hdc /path/to/hdc_dir \
-#     --out HOScrcpy-1.0.0-macOS-Intel.dmg
+#     --out HOScrcpy-1.0.2-macOS-Intel.dmg
 set -euo pipefail
 
 ARCH=""
@@ -83,8 +83,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleIdentifier</key><string>com.hoscrcpy.app</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0.0</string>
-  <key>CFBundleVersion</key><string>1.0.0</string>
+  <key>CFBundleShortVersionString</key><string>1.0.2</string>
+  <key>CFBundleVersion</key><string>1.0.2</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>LSMinimumSystemVersion</key><string>10.13</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>

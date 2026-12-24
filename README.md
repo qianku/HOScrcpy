@@ -25,8 +25,8 @@
 
 | 文件名 | 适用机型 |
 | --- | --- |
-| `HOScrcpy-1.0.0-macOS-Intel.dmg` | Intel 处理器（x86_64）Mac |
-| `HOScrcpy-1.0.0-macOS-ARM64.dmg` | Apple Silicon（M1/M2/M3/M4 等，arm64）Mac |
+| `HOScrcpy-1.0.2-macOS-Intel.dmg` | Intel 处理器（x86_64）Mac |
+| `HOScrcpy-1.0.2-macOS-ARM64.dmg` | Apple Silicon（M1/M2/M3/M4 等，arm64）Mac |
 
 首次打开方法（应用未做 Apple 付费开发者签名，属正常现象）：
 
@@ -84,7 +84,7 @@ java -jar target/HOScrcpy-1.0-SNAPSHOT.jar
   --sdk-jar target/lib/hosScrcpy-1.0.20-beta.jar \
   --jre /path/to/x64-jre \
   --hdc /path/to/x64-hdc-dir \
-  --out HOScrcpy-1.0.0-macOS-Intel.dmg
+  --out HOScrcpy-1.0.2-macOS-Intel.dmg
 ```
 
 Apple Silicon 版本将 `--arch` 改为 `arm64`、`--jre`/`--hdc` 指向 arm64 版本即可。
