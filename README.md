@@ -21,7 +21,7 @@
 
 ## 成品下载与安装（macOS 零安装版）
 
-在 GitHub 的 [Releases](../../releases) 页面下载对应芯片的安装镜像（已内置 Zulu JRE 8、`hdc` 与 FFmpeg 原生解码库，无需预装 JDK 或 DevEco Studio）：
+在 GitHub 的 [Releases](../../releases) 页面下载对应芯片的安装镜像（已内置 Zulu JRE 17、`hdc` 与 FFmpeg 原生解码库，无需预装 JDK 或 DevEco Studio；JRE 17 同时保证 Retina 高清屏下界面清晰渲染）：
 
 | 文件名 | 适用机型 |
 | --- | --- |
@@ -39,7 +39,7 @@
 
 ### 环境要求
 
-- JDK 8（需配置 `JAVA_HOME`）与 Maven 3.6+
+- JDK 8 或更高（需配置 `JAVA_HOME`；macOS 建议 JDK 9+ 运行以获得 Retina 高清渲染）与 Maven 3.6+
 - 本机 `PATH` 中可执行 `hdc`（可从 DevEco Studio 内置 SDK 的 `default/openharmony/toolchains` 目录或 OpenHarmony SDK 的 `toolchains` 目录获取；使用上面的零安装 DMG 则无需配置）
 
 ### 编译步骤
@@ -141,7 +141,7 @@ hoscrcpy API 文档可参考上游：[hoscrcpy API 介绍](https://gitcode.com/O
 
 - **hosScrcpy SDK**：来自上游 HOScrcpy 发行版。
 - **OpenHarmony hdc / libusb**：来自 OpenHarmony 官方 SDK 工具链（hdc 遵循 Apache-2.0，libusb 遵循 LGPL-2.1）。
-- **Azul Zulu JRE 8**：遵循 GPLv2 with Classpath Exception。
+- **Azul Zulu JRE 17**：遵循 GPLv2 with Classpath Exception。
 - **FFmpeg / JavaCV（Bytedeco）**：FFmpeg 遵循 LGPL/GPL，本项目仅原样打包未修改的官方预编译库。
 
 ## 问题与反馈

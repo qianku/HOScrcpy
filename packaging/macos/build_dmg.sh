@@ -203,6 +203,8 @@ EOF
 }
 
 JAVA_BIN="$RES/jre/bin/java"
+# 运行时需 JDK 9+（打包用 Zulu 17）：JDK 8 的 AWT 在 macOS 上不做 Retina 缩放，
+# 即使 Info.plist 声明 NSHighResolutionCapable 也会整窗 1x 渲染被系统放大而发虚。
 
 heal_cast_channel
 
@@ -263,7 +265,7 @@ HOScrcpy 鸿蒙投屏工具（全内置零安装 DMG 版）
   3. 安装完成后可推出（右键推出磁盘镜像）本 DMG。
 
 二、全内置零外部依赖
-- 内置 Zulu JRE 8：无需预装 JDK / Java。
+- 内置 Zulu JRE 17：无需预装 JDK / Java，并原生支持 Retina 高清渲染。
 - 内置官方 hdc 工具与 libusb 动态库：无需安装其它投屏软件或 DevEco Studio。
 - 内置 FFmpeg 视频解码原生库（已按 $ARCH_HINT 架构裁剪）：无需安装 ffmpeg。
 
