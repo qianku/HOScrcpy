@@ -906,6 +906,10 @@ public class MainForm extends JFrame {
         btnMouseEvent.setSelected(false);
         HosRemoteConfig config = new HosRemoteConfig(device.getSn());
         config.setIp(device.getIp());
+        config.setBitRate(SettingUtil.getCastBitRate());
+        config.setFrameRate(SettingUtil.getCastFrameRate());
+        config.setScale(SettingUtil.getCastScale());
+        config.setIFrameInterval(SettingUtil.getCastIFrameInterval());
         hosRemoteDevice = new HosRemoteDevice(config);
         hosRemoteDevice.stopCaptureScreen();
         isFirstTimeEnterScreenCapture = true;
@@ -1853,9 +1857,9 @@ public class MainForm extends JFrame {
 
     private final ActionListener menuItemSettingListener = e -> {
         SettingDialog settingDialog = new SettingDialog(MainForm.this);
-        settingDialog.setSize(new Dimension(400, 200));
+        settingDialog.setSize(new Dimension(420, 340));
         settingDialog.setLocationRelativeTo(MainForm.this);
-        settingDialog.setMinimumSize(new Dimension(400, 200));
+        settingDialog.setMinimumSize(new Dimension(420, 340));
         settingDialog.setVisible(true);
     };
 

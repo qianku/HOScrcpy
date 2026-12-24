@@ -16,6 +16,10 @@ public class SettingUtil {
     public static final String LANGUAGE = "language"; // 界面语言 zh/en
     public static final String KEEP_SCREEN_ON = "keepScreenOn"; // 投屏时保持亮屏
     public static final String DIM_SCREEN_ON = "dimScreenOn"; // 投屏时屏幕亮度调至最暗
+    public static final String CAST_BIT_RATE = "castBitRate"; // 视频流码率 Mbps
+    public static final String CAST_FRAME_RATE = "castFrameRate"; // 视频流帧率 FPS
+    public static final String CAST_SCALE = "castScale"; // 分辨率缩放倍率 1-5
+    public static final String CAST_IFRAME_INTERVAL = "castIFrameInterval"; // I帧间隔 ms
     private static final File configFile = new File(System.getProperty("user.dir"), "HOScrcpyConfig.json");
     private static MainForm mainForm;
     private static HashMap<String, String> SCREEN_CAPTURE_PARAM_MAPPER = new HashMap<>();
@@ -29,6 +33,28 @@ public class SettingUtil {
     private static boolean dimScreenOn = "true".equals(getSaveSettingByKey(DIM_SCREEN_ON));
     private static String language = "zh";
 
+    public static final int DEFAULT_BIT_RATE = 30;
+    public static final int DEFAULT_FRAME_RATE = 120;
+    public static final int DEFAULT_SCALE = 1;
+    public static final int DEFAULT_IFRAME_INTERVAL = 2000;
+    private static int castBitRate = intSetting(CAST_BIT_RATE, DEFAULT_BIT_RATE, 1, 100);
+    private static int castFrameRate = intSetting(CAST_FRAME_RATE, DEFAULT_FRAME_RATE, 1, 120);
+    private static int castScale = intSetting(CAST_SCALE, DEFAULT_SCALE, 1, 5);
+    private static int castIFrameInterval = intSetting(CAST_IFRAME_INTERVAL, DEFAULT_IFRAME_INTERVAL, 200, 10000);
+
+    private static int intSetting(String key, int def, int min, int max) {
+        String value = getSaveSettingByKey(key);
+        if (value == null) {
+            return def;
+        }
+        try {
+            int n = Integer.parseInt(value);
+            return n < min || n > max ? def : n;
+        } catch (NumberFormatException ex) {
+            return def;
+        }
+    }
+
     public static void saveConfig() {
         try {
             ObjectNode objectNode = OBJECT_MAPPER.createObjectNode();
@@ -37,6 +63,10 @@ public class SettingUtil {
             objectNode.put(KEEP_SCREEN_ON, keepScreenOn);
             objectNode.put(DIM_SCREEN_ON, dimScreenOn);
             objectNode.put(LANGUAGE, language);
+            objectNode.put(CAST_BIT_RATE, castBitRate);
+            objectNode.put(CAST_FRAME_RATE, castFrameRate);
+            objectNode.put(CAST_SCALE, castScale);
+            objectNode.put(CAST_IFRAME_INTERVAL, castIFrameInterval);
             FileUtil.createFileByString(configFile, objectNode.toString());
         } catch (Exception ex) {
             Log.info(TAG, "save config file error: " + ex.getMessage());
@@ -80,6 +110,38 @@ public class SettingUtil {
     public static String getLanguage() {
         String value = getSaveSettingByKey(LANGUAGE);
         return value == null ? language : value;
+    }
+
+    public static void setCastBitRate(int castBitRate) {
+        SettingUtil.castBitRate = castBitRate;
+    }
+
+    public static int getCastBitRate() {
+        return castBitRate;
+    }
+
+    public static void setCastFrameRate(int castFrameRate) {
+        SettingUtil.castFrameRate = castFrameRate;
+    }
+
+    public static int getCastFrameRate() {
+        return castFrameRate;
+    }
+
+    public static void setCastScale(int castScale) {
+        SettingUtil.castScale = castScale;
+    }
+
+    public static int getCastScale() {
+        return castScale;
+    }
+
+    public static void setCastIFrameInterval(int castIFrameInterval) {
+        SettingUtil.castIFrameInterval = castIFrameInterval;
+    }
+
+    public static int getCastIFrameInterval() {
+        return castIFrameInterval;
     }
 
     public static String getSaveSettingByKey(String key) {
