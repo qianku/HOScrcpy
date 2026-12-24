@@ -114,6 +114,25 @@ Apple Silicon 版本将 `--arch` 改为 `arm64`、`--jre`/`--hdc` 指向 arm64 �
 
 hoscrcpy API 文档可参考上游：[hoscrcpy API 介绍](https://gitcode.com/OpenHarmonyToolkitsPlaza/HOScrcpy/blob/main/hoscrcpy%20API%E4%BB%8B%E7%BB%8D.md)。
 
+## 上游来源与致谢
+
+本仓库是基于以下上游开源项目派生的二次开发作品。为尊重每一位贡献者的署名权，本仓库**完整保留了上游的 git 提交历史**，未改写、删除或冒充任何他人提交的署名，可通过 `git log` / `git shortlog -sne` 查看全链路贡献记录。
+
+| 阶段 | 仓库 | 时间与贡献 |
+| --- | --- | --- |
+| 原始项目 | [OpenHarmonyToolkitsPlaza/HOScrcpy](https://gitcode.com/OpenHarmonyToolkitsPlaza/HOScrcpy)(GitCode) | 2024-09 起，OpenHarmony 鸿蒙开发工具广场发布的鸿蒙远程真机工具原始项目，MIT License |
+| 社区延续 | [jie357059570/HOScrcpy](https://gitcode.com/jie357059570/HOScrcpy)(GitCode) | 2024-11 至 2026-03，社区开发者基于原始项目的延续维护版本 |
+| 功能增强版 | [qq_19388883/HOScrcpy](https://gitcode.com/qq_19388883/HOScrcpy)(GitCode，"鸿蒙远程真机工具") | 2026-12，新增屏幕录制、中英文国际化、截图按钮等功能 |
+| 本仓库 | [qianku/HOScrcpy](https://github.com/qianku/HOScrcpy)(GitHub) | 2026-12 起，重构 HoKit 风格桌面交互、低延迟输入异步队列、投屏通道自愈、投屏参数设置界面与 macOS 零安装分发打包 |
+
+对上游各阶段的作者与贡献者表示感谢。
+
+### 许可合规说明
+
+- 上游原始项目采用 **MIT License**，本仓库同样采用 [MIT License](./LICENSE) 发布，符合其"衍生副本必须附带原版权声明与许可文本"的要求。
+- 依据 MIT 条款分发本软件的任何副本(含二进制打包版)时，请保留 `LICENSE` 文件中的原始版权声明 `Copyright (c) OpenHarmonyToolkitsPlaza and HOScrcpy contributors` 以及本节的上游归属信息。
+- 本仓库的"增强版"仅指在上述 MIT 授权范围内进行的修改与再分发，不代表上游项目对本仓库改动背书。
+
 ## 第三方组件与开源许可
 
 本项目代码遵循 [MIT License](./LICENSE)，原项目版权归 OpenHarmonyToolkitsPlaza 及原贡献者所有。打包分发的二进制中涉及以下第三方组件，各自遵循其原始许可证：
