@@ -1,5 +1,7 @@
 # HOScrcpy 增强版 — 鸿蒙 NEXT 远程真机与投屏工具
 
+> 声明：本项目部分代码修改与构建、打包脚本由 AI 辅助完成。
+
 基于开源项目 [HOScrcpy](https://gitcode.com/OpenHarmonyToolkitsPlaza/HOScrcpy)（MIT License）二次开发，主要提供 HarmonyOS NEXT 设备在电脑端的高帧率视频流投屏、反向控制与 UI 控件查看能力。本分支重点重构了桌面端交互界面，并补齐了亮度/防锁屏控制与 macOS 全内置免安装分发支持。
 
 ## 功能特性
