@@ -14,6 +14,8 @@ public class SettingUtil {
     private static final String TAG = "SettingUtil";
     public static final String USE_VIDEO_STREAM = "useVideoStream"; // 是否使用视频流投屏模式
     public static final String LANGUAGE = "language"; // 界面语言 zh/en
+    public static final String KEEP_SCREEN_ON = "keepScreenOn"; // 投屏时保持亮屏
+    public static final String DIM_SCREEN_ON = "dimScreenOn"; // 投屏时屏幕亮度调至最暗
     private static final File configFile = new File(System.getProperty("user.dir"), "HOScrcpyConfig.json");
     private static MainForm mainForm;
     private static HashMap<String, String> SCREEN_CAPTURE_PARAM_MAPPER = new HashMap<>();
@@ -23,6 +25,8 @@ public class SettingUtil {
 
     // 初始值取自配置文件,避免其他入口调用saveConfig时把已保存的设置重置为默认值
     private static boolean useVideoStream = !"false".equals(getSaveSettingByKey(USE_VIDEO_STREAM));
+    private static boolean keepScreenOn = !"false".equals(getSaveSettingByKey(KEEP_SCREEN_ON));
+    private static boolean dimScreenOn = "true".equals(getSaveSettingByKey(DIM_SCREEN_ON));
     private static String language = "zh";
 
     public static void saveConfig() {
@@ -30,6 +34,8 @@ public class SettingUtil {
             ObjectNode objectNode = OBJECT_MAPPER.createObjectNode();
             saveIp(objectNode);
             objectNode.put(USE_VIDEO_STREAM, useVideoStream);
+            objectNode.put(KEEP_SCREEN_ON, keepScreenOn);
+            objectNode.put(DIM_SCREEN_ON, dimScreenOn);
             objectNode.put(LANGUAGE, language);
             FileUtil.createFileByString(configFile, objectNode.toString());
         } catch (Exception ex) {
@@ -47,6 +53,24 @@ public class SettingUtil {
             return true;
         }
         return value.equals("true");
+    }
+
+    public static void setKeepScreenOn(boolean keepScreenOn) {
+        SettingUtil.keepScreenOn = keepScreenOn;
+        saveConfig();
+    }
+
+    public static boolean keepScreenOn() {
+        return keepScreenOn;
+    }
+
+    public static void setDimScreenOn(boolean dimScreenOn) {
+        SettingUtil.dimScreenOn = dimScreenOn;
+        saveConfig();
+    }
+
+    public static boolean dimScreenOn() {
+        return dimScreenOn;
     }
 
     public static void setLanguage(String language) {

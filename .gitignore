@@ -48,3 +48,11 @@ recordings/
 screenshots/
 temp/
 /HOScrcpyConfig.json
+
+### 编译与打包产物、崩溃日志、本地运行副本 ###
+/HOScrcpy.jar
+/dependency-reduced-pom.xml
+/hs_err_pid*.log
+/lib/
+*.dmg
+*.zip

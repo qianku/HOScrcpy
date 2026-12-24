@@ -290,6 +290,8 @@ public class MultiFunctionLabel extends JTextField {
     @Override
     protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g;
+        g2.setColor(getBackground());
+        g2.fillRect(0, 0, getWidth(), getHeight());
         if (image != null) {
             double aspectRatio = 1.0 * image.getWidth() / image.getHeight();
             int imgSizeWidth = (int) Math.min(getWidth(), aspectRatio * getHeight());
@@ -324,17 +326,15 @@ public class MultiFunctionLabel extends JTextField {
             }
         }
         if (StringUtils.isNotEmpty(tipMessage)) {
-            FontMetrics metrics = g.getFontMetrics();
-            int stringWidth = metrics.stringWidth(tipMessage);
-            int height = metrics.getHeight();
-            int x = (getWidth() - stringWidth) / 4;
-            int y = (getHeight() - height) / 2 + metrics.getAscent();
-
-            g.setFont(new Font(null, Font.PLAIN, 20));
-            g.setColor(Color.BLACK);
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-            g2.drawString(tipMessage, x, y);
+            Graphics2D gt = (Graphics2D) g.create();
+            Font font = new Font("PingFang SC", Font.PLAIN, 15);
+            java.awt.font.FontRenderContext frc = new java.awt.font.FontRenderContext(null, true, true);
+            java.awt.font.TextLayout layout = new java.awt.font.TextLayout(tipMessage, font, frc);
+            gt.setColor(new Color(0xa0, 0xa0, 0xa0));
+            float x = Math.max(8, (getWidth() - layout.getAdvance()) / 2);
+            float y = (getHeight() - (float) layout.getBounds().getHeight()) / 2f - (float) layout.getBounds().getY();
+            layout.draw(gt, x, y);
+            gt.dispose();
         }
     }
 }

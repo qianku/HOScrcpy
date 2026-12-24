@@ -1,130 +1,99 @@
-# 鸿蒙远程真机工具
+# HOScrcpy 增强版 — 鸿蒙 NEXT 远程真机与投屏工具
 
-## 工具介绍
-该工具主要提供鸿蒙系统下基于视频流的投屏功能，帧率基本持平真机帧率，达到远程真机的效果。
+基于开源项目 [HOScrcpy](https://gitcode.com/OpenHarmonyToolkitsPlaza/HOScrcpy)（MIT License）二次开发，主要提供 HarmonyOS NEXT 设备在电脑端的高帧率视频流投屏、反向控制与 UI 控件查看能力。本分支重点重构了桌面端交互界面，并补齐了亮度/防锁屏控制与 macOS 全内置免安装分发支持。
 
-![alt text](./imgs/hoscrcpy.png)
+## 功能特性
 
-## SDK使用指南
-利用hoscrcpy API开发者可以实现HarmonyOS NEXT设备投屏工具、远程真机平台等能力；
+- **高帧率视频流投屏**：基于 hoscrcpy SDK 的 H.264 视频流解码渲染，同时兼容图片流模式。
+- **全新扁平化工具栏界面（HoKit 风格）**：顶部操作栏 + 右侧可折叠工具栏 + 实时帧率（FPS）徽标，支持窗口置顶、全屏（F11）与窗口大小一键适配。
+- **屏幕状态控制**：投屏时保持亮屏（防锁屏）、亮度调至最暗；菜单项与工具栏图标双向同步，正常关闭窗口自动恢复设备原来的息屏超时与屏幕亮度。
+- **反向控制与按键模拟**：鼠标点击/滑动注入、键盘输入、中文输入法文本上屏、音量加减、返回、Home、多任务、电源键与重启设备。
+- **截图与录屏**：全屏 JPEG 截图、鼠标拖拽框选区域截图、MP4 视频录制（切换设备、切图片流或分辨率变化时自动停止保存）。
+- **控件树查看与 Layout 导入导出**：查看控件 XPath、点击坐标与范围，支持模糊匹配定位与 JSON 文件导入分析（也可直接拖入图片/JSON 到窗口）。
+- **中英文双语切换**：菜单 →「语言 / Language」即时切换界面语言。
+- **远程 IP 管理**：支持添加/移除无线调试设备的 `IP:端口` 并刷新连接。
 
-hoscrcpy API介绍：https://gitcode.com/OpenHarmonyToolkitsPlaza/HOScrcpy/blob/main/hoscrcpy%20API%E4%BB%8B%E7%BB%8D.md
+## 成品下载与安装（macOS 零安装版）
 
-## 工程说明
+在 GitHub 的 [Releases](../../releases) 页面下载对应芯片的安装镜像（已内置 Zulu JRE 8、`hdc` 与 FFmpeg 原生解码库，无需安装 HoKit、JDK 或 DevEco Studio）：
 
-本工程提供一个本地化基于视频流方案HarmonyOS NEXT设备的投屏工具，支持设备投屏、控件元素查看、导入与导出。
+| 文件名 | 适用机型 |
+| --- | --- |
+| `HOScrcpy-全内置零安装-Intel版.dmg` | Intel 处理器（x86_64）Mac |
+| `HOScrcpy-全内置零安装-ARM64版.dmg` | Apple Silicon（M1/M2/M3/M4 等，arm64）Mac |
 
-```
-.
-|-- src
-|   |-- main
-|       |--java
-|          |--forms              
-|          |--utils
-|          |--Main.java                       // 投屏工具启动主类
-|   `   |-- resources
-|          |--libs
-|             |--hosscrcpy-1.0.4-beta.jar     //需要在发行版中下载
-|--release
-|   |--win_start.bat                          // 编译生成后windows上的启动命令
-|   |--mac_start.sh                           // 编译生成后MAC上的启动命令
-|--web_demo                                   //介绍SDK在HTML上的使用，具体目录参考Web_Demo示例说明
-|-- README.md
-```
+首次打开方法（应用未做 Apple 付费开发者签名，属正常现象）：
+
+1. 双击挂载 DMG，推荐直接右键 `安装并首次打开.command` →「打开」：脚本会自动把 `HOScrcpy.app` 拷入 `/Applications`、清除下载隔离属性并启动。
+2. 或手动把 `HOScrcpy.app` 拖进 `Applications` 文件夹，首次右键「打开」；若提示无法验证开发者，可在终端执行 `xattr -cr /Applications/HOScrcpy.app`。
+
+应用配置与临时文件保存在 `~/.hoscrcpy/` 目录下。
+
+## 从源码编译运行
+
+### 环境要求
+
+- JDK 8（需配置 `JAVA_HOME`）与 Maven 3.6+
+- 本机 `PATH` 中可执行 `hdc`（可从 DevEco Studio 内置 SDK 的 `default/openharmony/toolchains` 目录或 OpenHarmony SDK 的 `toolchains` 目录获取；使用上面的零安装 DMG 则无需配置）
 
 ### 编译步骤
 
-#### windows平台编译
+工程已默认同时引入 `windows-x86_64`、`macosx-x86_64` 和 `macosx-arm64` 的 FFmpeg 原生依赖，无需手动修改 `pom.xml`：
 
-1.添加工件
-
-![alt text](./imgs/新建工件.png)
-
-2.设置工件配置
-
-![alt text](./imgs/工件配置.png)
-
-3.完成设置
-
-![alt text](./imgs/工件成品.png)
-
-4.构建工件
-
-![alt text](./imgs/构建工件.png)
-
-5.构建完成后的产物会存放在当前项目的out文件夹下，HOScrcpy_jar文件夹下的所有jar在使用时将会用到
-
-![alt text](./imgs/构建产物.png)
-
-#### mac平台编译
-
-步骤与windows平台相同
-
-只是需要更换pom文件中的一个依赖
-
-将下面的依赖
-
-```
- <dependency>
-            <groupId>org.bytedeco</groupId>
-            <artifactId>ffmpeg</artifactId>
-            <version>6.0-1.5.9</version>
-            <classifier>windows-x86_64</classifier>
- </dependency>
+```bash
+mvn clean package
 ```
 
-修改为
+打包后 `maven-resources-plugin` 会自动把 SDK 依赖拷到 `target/lib/` 目录：
 
 ```
-<dependency>
-            <groupId>org.bytedeco</groupId>
-            <artifactId>ffmpeg</artifactId>
-            <version>6.0-1.5.9</version>
-            <classifier>macosx-x86_64</classifier>
- </dependency>
+target/
+├── HOScrcpy-1.0-SNAPSHOT.jar          # 主程序（shade 打包，manifest 已指定 Main-Class 与 Class-Path）
+└── lib/
+    └── hosScrcpy-1.0.20-beta.jar      # hoscrcpy SDK（含大小写敏感类名，单独外置加载）
 ```
 
+运行：
 
-
-### 使用方法
-
-**使用前需要保证在系统环境变量中配置JAVA_HOME环境变量(JAVA_HOME环境变量不需要包含bin目录)**
-
-在构建出的工件jar包存放路径下，执行cmd命令 `"java -jar HOScrcpy.jar -cp Main "`
-
-命令执行后将会出现如下界面，刷新出设备后点击"进入投屏按钮",稍等片刻，即会出现投屏画面
-
-![alt text](./imgs/界面.png)
-
-## Web_Demo示例说明
-
-根目录下web_demo提文件供为一个以maven构建的在html上显示进行鸿蒙设备投屏的demo工程实例。
-
-其中需要在发行版中下载对应的v1.0.4-beta的jar包并放置在src/resources/libs文件夹下，目录结构如下：
-```
-./web_demo/src
-|-- main
-|   |-- java
-|   |   `-- MyWebSocket.java
-|   `-- resources
-|       |-- html
-|       |   |-- h264.html
-|       |   `-- jmuxer.min.js
-|       |-- libs
-|       |   `-- hosscrcpy-1.0.4-beta.jar     //需要在发行版中下载
-
+```bash
+java -jar target/HOScrcpy-1.0-SNAPSHOT.jar
 ```
 
-demo原理：通过在本地创建一个WebSocket服务端启动投屏服务，然后在网页端进行投屏的查看以及控制
+> 注意：`hosScrcpy` jar 内部存在仅大小写不同的类名（如 `G.class` / `g.class`），因此保持外置 `lib/` 加载，不要强行合入同一个 uber-jar。
 
-使用方法：
+## 手机端准备
 
-1.执行MyWebSocket下的main方法，以此启动WebScoket服务
+1. HarmonyOS NEXT 手机开启「开发者模式」与「USB 调试」，数据线连接电脑并在手机上确认调试授权。
+2. 用 `hdc list targets` 确认能识别设备（macOS 零安装包内置命令为 `HOScrcpy.app/Contents/Resources/tools/hdc/hdc -s 127.0.0.1:8710 list targets`）。
+3. 打开应用左上角下拉框选择设备，点击「进入投屏」。无线调试可在「菜单 → 管理远程IP」添加 `IP:端口` 后刷新。
 
-2.修改resources/html下的h264.html的第31行，填写自己本地设备的sn号
+## 工程目录说明
 
-3.用浏览器打开h264.html，稍等片刻即可看到投屏画面
-PS：静止画面下不会自动刷新，可以滑动下手机看看
+```
+.
+|-- src/main/java
+|   |-- forms/                 # 主窗口、设置、远程IP管理、控件导入与录屏面板
+|   |-- utils/                 # 配置读写、按键映射、国际化与回调
+|   |-- utils/swing/           # MultiFunctionLabel 画面渲染、HoStyle 扁平图标与样式
+|   `-- Main.java              # 程序入口
+|-- src/main/resources
+|   |-- i18n/                  # 中英文文案 properties
+|   `-- libs/                  # hosScrcpy-1.0.20-beta.jar（SDK 依赖，已被 git 跟踪）
+|-- web_demo/                  # 基于 WebSocket + jmuxer 的浏览器投屏示例（旧版 SDK 示例）
+`-- pom.xml                    # Maven 与 shade 打包配置
+```
 
-## 获取途径
-如需获取最新版请联系 357059570@qq.com
+hoscrcpy API 文档可参考上游：[hoscrcpy API 介绍](https://gitcode.com/OpenHarmonyToolkitsPlaza/HOScrcpy/blob/main/hoscrcpy%20API%E4%BB%8B%E7%BB%8D.md)。
+
+## 第三方组件与开源许可
+
+本项目代码遵循 [MIT License](./LICENSE)，原项目版权归 OpenHarmonyToolkitsPlaza 及原贡献者所有。打包分发的二进制中涉及以下第三方组件，各自遵循其原始许可证：
+
+- **hosScrcpy SDK**：来自上游 HOScrcpy 发行版。
+- **OpenHarmony hdc / libusb**：来自 OpenHarmony 官方 SDK 工具链（hdc 遵循 Apache-2.0，libusb 遵循 LGPL-2.1）。
+- **Azul Zulu JRE 8**：遵循 GPLv2 with Classpath Exception。
+- **FFmpeg / JavaCV（Bytedeco）**：FFmpeg 遵循 LGPL/GPL，本项目仅原样打包未修改的官方预编译库。
+
+## 问题与反馈
+
+使用过程中如遇到设备识别、分辨率适配或按键注入问题，欢迎在 Issues 中反馈（请注明设备系统版本、Mac 芯片架构与复现步骤）。

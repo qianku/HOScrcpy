@@ -21,6 +21,7 @@ import utils.callbacks.RegionSelectCallBack;
 import utils.entity.AutoDiscardQueue;
 import utils.entity.Device;
 import utils.entity.JsonStructure;
+import utils.swing.HoStyle;
 import utils.swing.MultiFunctionLabel;
 
 import javax.imageio.ImageIO;
@@ -121,6 +122,18 @@ public class MainForm extends JFrame {
     private final JMenu menuLanguage = new JMenu(I18n.get("menu.language"));
     private final JRadioButtonMenuItem menuItemZh = new JRadioButtonMenuItem("中文");
     private final JRadioButtonMenuItem menuItemEn = new JRadioButtonMenuItem("English");
+    private final JCheckBoxMenuItem menuItemKeepScreenOn = new JCheckBoxMenuItem(I18n.get("menu.keepScreenOn"));
+    private final JCheckBoxMenuItem menuItemDimScreenOn = new JCheckBoxMenuItem(I18n.get("menu.dimScreenOn"));
+    private volatile HosRemoteDevice dimmedDevice;
+    private final Object brightnessLock = new Object();
+    private double savedSliderValue = -1;
+    private boolean savedAutoBrightnessOn;
+    private final ExecutorService keepScreenOnExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "keep-screen-on");
+        t.setDaemon(true);
+        return t;
+    });
+    private volatile HosRemoteDevice overriddenDevice;
     private final ExecutorService inputTextThreadPool = Executors.newFixedThreadPool(10);
     private final ScreenRecorder screenRecorder = new ScreenRecorder();
     private volatile boolean usingImageStream = false;
@@ -131,6 +144,26 @@ public class MainForm extends JFrame {
     private JToggleButton btnRegionScreenshot;
     private ImageIcon recordIconIdle;
     private BufferedImage recordIconRed;
+    private JPanel topBar;
+    private JPanel videoArea;
+    private JPanel topLeftStack;
+    private JPanel deviceSelectPanel;
+    private JLabel lblHeaderDevice;
+    private JButton btnMenu;
+    private JToggleButton btnPin;
+    private JButton btnFullScreen;
+    private JButton btnToggleRail;
+    private HoStyle.FpsBadge fpsBadge;
+    private JButton btnHomeRail;
+    private JButton btnRecentRail;
+    private JButton btnFitRail;
+    private JToggleButton btnKeepAwakeRail;
+    private JToggleButton btnDimRail;
+    private final JMenuItem menuItemReboot = new JMenuItem(I18n.get("menu.reboot"));
+    private volatile long frameCounter;
+    private long lastFpsFrameCount;
+    private GraphicsDevice fullScreenDevice;
+    private javax.swing.Timer uiSyncTimer;
 
 
     static {
@@ -146,7 +179,299 @@ public class MainForm extends JFrame {
 
     }
 
+    private void initComponents() {
+        createUIComponents();
+        contentPanel = new JPanel(new BorderLayout(0, 0));
+
+        topBar = new JPanel(new BorderLayout(0, 0));
+        topBar.setBackground(HoStyle.BAR_BG);
+        topBar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, HoStyle.BAR_BORDER),
+                BorderFactory.createEmptyBorder(4, 8, 4, 6)));
+        topBar.setPreferredSize(new Dimension(0, 38));
+
+        btnMenu = new HoStyle.ActionButton(I18n.get("menu"), HoStyle.ActionButton.PLAIN);
+        btnMenu.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
+
+        deviceSelectPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        deviceSelectPanel.setOpaque(false);
+        cmbSn = new JComboBox();
+        cmbSn.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        cmbSn.setPreferredSize(new Dimension(190, 26));
+        btnRefreshDevice = new JButton();
+        HoStyle.styleIconButton(btnRefreshDevice, "refresh");
+        btnRefreshDevice.setToolTipText(I18n.get("btn.refreshDevice"));
+        deviceSelectPanel.add(cmbSn);
+        deviceSelectPanel.add(btnRefreshDevice);
+
+        lblHeaderDevice = new JLabel("");
+        lblHeaderDevice.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        lblHeaderDevice.setForeground(HoStyle.TEXT_DARK);
+        lblHeaderDevice.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
+
+        topLeftStack = new JPanel(new CardLayout(0, 0));
+        topLeftStack.setOpaque(false);
+        topLeftStack.add(deviceSelectPanel, "idle");
+        topLeftStack.add(lblHeaderDevice, "casting");
+
+        JPanel topLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        topLeft.setOpaque(false);
+        topLeft.add(btnMenu);
+        topLeft.add(topLeftStack);
+        topBar.add(topLeft, BorderLayout.WEST);
+
+        btnPin = new JToggleButton();
+        HoStyle.styleIconButton(btnPin, "pin");
+        btnPin.setToolTipText(I18n.get("tip.pinTop"));
+        btnPin.setPreferredSize(new Dimension(32, 28));
+        btnPin.setMaximumSize(new Dimension(32, 28));
+
+        btnFullScreen = new JButton();
+        HoStyle.styleIconButton(btnFullScreen, "fullscreen");
+        btnFullScreen.setToolTipText(I18n.get("tip.fullscreen"));
+        btnFullScreen.setPreferredSize(new Dimension(32, 28));
+        btnFullScreen.setMaximumSize(new Dimension(32, 28));
+
+        btnEnterScreenCapture = new HoStyle.ActionButton(I18n.get("btn.enterCapture"), HoStyle.ActionButton.ADAPTIVE_CAPTURE);
+        btnEnterScreenCapture.setFocusable(true);
+
+        btnToggleRail = new JButton();
+        HoStyle.styleIconButton(btnToggleRail, "collapse");
+        btnToggleRail.putClientProperty("collapsed", Boolean.FALSE);
+        btnToggleRail.setToolTipText(I18n.get("tip.collapseRail"));
+        btnToggleRail.setPreferredSize(new Dimension(30, 28));
+        btnToggleRail.setMaximumSize(new Dimension(30, 28));
+
+        JPanel topRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        topRight.setOpaque(false);
+        topRight.add(btnPin);
+        topRight.add(btnFullScreen);
+        topRight.add(btnEnterScreenCapture);
+        topRight.add(btnToggleRail);
+        topBar.add(topRight, BorderLayout.EAST);
+
+        contentPanel.add(topBar, BorderLayout.NORTH);
+
+        splitPanel = new JSplitPane();
+        splitPanel.setContinuousLayout(true);
+        splitPanel.setResizeWeight(1.0);
+        splitPanel.setBorder(BorderFactory.createEmptyBorder());
+        splitPanel.setDividerSize(3);
+
+        videoArea = new JPanel(new BorderLayout(0, 0));
+        videoArea.setBackground(Color.BLACK);
+        controlPanel = new JPanel();
+        controlPanel.setLayout(new BoxLayout(controlPanel, BoxLayout.Y_AXIS));
+        controlPanel.setBackground(HoStyle.BAR_BG);
+        controlPanel.setBorder(BorderFactory.createEmptyBorder(8, 0, 8, 0));
+        controlPanel.setPreferredSize(new Dimension(40, 100));
+
+        multiFunctionLabel.setOpaque(true);
+        multiFunctionLabel.setBackground(Color.BLACK);
+        multiFunctionLabel.setForeground(new Color(0x99, 0x99, 0x99));
+        multiFunctionLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 15));
+
+        lblTip = new JLabel();
+        lblTip.setText("");
+        lblTip.setHorizontalAlignment(SwingConstants.CENTER);
+        lblTip.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        lblTip.setForeground(new Color(0x99, 0x99, 0x99));
+        lblTip.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+        lblTip.setOpaque(false);
+
+        JPanel videoBox = new JPanel(new BorderLayout(0, 0));
+        videoBox.setBackground(Color.BLACK);
+        videoBox.add(lblTip, BorderLayout.NORTH);
+        videoBox.add(multiFunctionLabel, BorderLayout.CENTER);
+        videoArea.add(videoBox, BorderLayout.CENTER);
+        videoArea.add(controlPanel, BorderLayout.EAST);
+        splitPanel.setLeftComponent(videoArea);
+
+        btnPower = new JButton();
+        btnVolumeDown = new JButton();
+        btnVolumeUp = new JButton();
+        btnBack = new JButton();
+        btnMouseEvent = new JToggleButton();
+        btnReboot = new JButton();
+        btnSeeWidget = new JToggleButton();
+        btnRefreshLayout = new JButton();
+        layoutToolBar = new JPanel();
+        rightBarPanel = new JPanel();
+        rightBarPanel.setLayout(new CardLayout(0, 0));
+        layoutSplitPanel = new JSplitPane();
+        layoutSplitPanel.setContinuousLayout(true);
+        JPanel grid22 = new JPanel();
+        grid22.setLayout(new GridLayout(1, 1, -1, -1));
+        JPanel grid23 = new JPanel();
+        grid23.setLayout(new GridLayout(2, 1, -1, -1));
+        JPanel grid24 = new JPanel();
+        grid24.setLayout(new GridLayout(2, 1, -1, -1));
+        JPanel grid25 = new JPanel();
+        grid25.setLayout(new GridLayout(1, 1, -1, -1));
+        txtTreeSearch = new JTextField();
+        GridBagConstraints gbc26 = new GridBagConstraints();
+        gbc26.gridx = 0;
+        gbc26.gridy = 0;
+        gbc26.gridwidth = 1;
+        gbc26.gridheight = 1;
+        gbc26.fill = GridBagConstraints.HORIZONTAL;
+        gbc26.anchor = GridBagConstraints.NORTHWEST;
+        gbc26.insets = new Insets(0, 0, 0, 0);
+        gbc26.weightx = 0.0;
+        gbc26.weighty = 0.0;
+        grid25.add(txtTreeSearch, gbc26);
+        GridBagConstraints gbc27 = new GridBagConstraints();
+        gbc27.gridx = 0;
+        gbc27.gridy = 0;
+        gbc27.gridwidth = 1;
+        gbc27.gridheight = 1;
+        gbc27.fill = GridBagConstraints.BOTH;
+        gbc27.anchor = GridBagConstraints.CENTER;
+        gbc27.insets = new Insets(0, 0, 0, 0);
+        gbc27.weightx = 0.0;
+        gbc27.weighty = 0.0;
+        grid24.add(grid25, gbc27);
+        JPanel grid28 = new JPanel();
+        grid28.setLayout(new GridLayout(1, 6, -1, -1));
+        btnExpandAll = new JButton();
+        btnExpandAll.setFocusPainted(false);
+        btnExpandAll.setText("展开全部");
+        GridBagConstraints gbc29 = new GridBagConstraints();
+        gbc29.gridx = 0;
+        gbc29.gridy = 0;
+        gbc29.gridwidth = 1;
+        gbc29.gridheight = 1;
+        gbc29.fill = GridBagConstraints.HORIZONTAL;
+        gbc29.anchor = GridBagConstraints.CENTER;
+        gbc29.insets = new Insets(0, 0, 0, 0);
+        gbc29.weightx = 0.0;
+        gbc29.weighty = 0.0;
+        grid28.add(btnExpandAll, gbc29);
+        JPanel hspacer30 = new JPanel();
+        GridBagConstraints gbc31 = new GridBagConstraints();
+        gbc31.gridx = 1;
+        gbc31.gridy = 0;
+        gbc31.gridwidth = 1;
+        gbc31.gridheight = 1;
+        gbc31.fill = GridBagConstraints.HORIZONTAL;
+        gbc31.anchor = GridBagConstraints.CENTER;
+        gbc31.insets = new Insets(0, 0, 0, 0);
+        gbc31.weightx = 0.0;
+        gbc31.weighty = 0.0;
+        grid28.add(hspacer30, gbc31);
+        cmbFuzzyMatch = new JCheckBox();
+        cmbFuzzyMatch.setText("模糊匹配");
+        GridBagConstraints gbc32 = new GridBagConstraints();
+        gbc32.gridx = 2;
+        gbc32.gridy = 0;
+        gbc32.gridwidth = 1;
+        gbc32.gridheight = 1;
+        gbc32.fill = GridBagConstraints.NONE;
+        gbc32.anchor = GridBagConstraints.NORTHWEST;
+        gbc32.insets = new Insets(0, 0, 0, 0);
+        gbc32.weightx = 0.0;
+        gbc32.weighty = 0.0;
+        grid28.add(cmbFuzzyMatch, gbc32);
+        btnPrevious = new JButton();
+        btnPrevious.setFocusPainted(false);
+        btnPrevious.setText("上一个");
+        GridBagConstraints gbc33 = new GridBagConstraints();
+        gbc33.gridx = 3;
+        gbc33.gridy = 0;
+        gbc33.gridwidth = 1;
+        gbc33.gridheight = 1;
+        gbc33.fill = GridBagConstraints.HORIZONTAL;
+        gbc33.anchor = GridBagConstraints.CENTER;
+        gbc33.insets = new Insets(0, 0, 0, 0);
+        gbc33.weightx = 0.0;
+        gbc33.weighty = 0.0;
+        grid28.add(btnPrevious, gbc33);
+        btnNext = new JButton();
+        btnNext.setFocusPainted(false);
+        btnNext.setText("下一个");
+        GridBagConstraints gbc34 = new GridBagConstraints();
+        gbc34.gridx = 4;
+        gbc34.gridy = 0;
+        gbc34.gridwidth = 1;
+        gbc34.gridheight = 1;
+        gbc34.fill = GridBagConstraints.HORIZONTAL;
+        gbc34.anchor = GridBagConstraints.CENTER;
+        gbc34.insets = new Insets(0, 0, 0, 0);
+        gbc34.weightx = 0.0;
+        gbc34.weighty = 0.0;
+        grid28.add(btnNext, gbc34);
+        lblCount = new JLabel();
+        lblCount.setText("0/0");
+        GridBagConstraints gbc35 = new GridBagConstraints();
+        gbc35.gridx = 5;
+        gbc35.gridy = 0;
+        gbc35.gridwidth = 1;
+        gbc35.gridheight = 1;
+        gbc35.fill = GridBagConstraints.NONE;
+        gbc35.anchor = GridBagConstraints.NORTHWEST;
+        gbc35.insets = new Insets(0, 0, 0, 0);
+        gbc35.weightx = 0.0;
+        gbc35.weighty = 0.0;
+        grid28.add(lblCount, gbc35);
+        GridBagConstraints gbc36 = new GridBagConstraints();
+        gbc36.gridx = 0;
+        gbc36.gridy = 1;
+        gbc36.gridwidth = 1;
+        gbc36.gridheight = 1;
+        gbc36.fill = GridBagConstraints.BOTH;
+        gbc36.anchor = GridBagConstraints.CENTER;
+        gbc36.insets = new Insets(0, 0, 0, 0);
+        gbc36.weightx = 0.0;
+        gbc36.weighty = 0.0;
+        grid24.add(grid28, gbc36);
+        GridBagConstraints gbc37 = new GridBagConstraints();
+        gbc37.gridx = 0;
+        gbc37.gridy = 0;
+        gbc37.gridwidth = 1;
+        gbc37.gridheight = 1;
+        gbc37.fill = GridBagConstraints.BOTH;
+        gbc37.anchor = GridBagConstraints.CENTER;
+        gbc37.insets = new Insets(0, 0, 0, 0);
+        gbc37.weightx = 0.0;
+        gbc37.weighty = 0.0;
+        grid23.add(grid24, gbc37);
+        JScrollPane scroll38 = new JScrollPane();
+        GridBagConstraints gbc39 = new GridBagConstraints();
+        gbc39.gridx = 0;
+        gbc39.gridy = 1;
+        gbc39.gridwidth = 1;
+        gbc39.gridheight = 1;
+        gbc39.fill = GridBagConstraints.BOTH;
+        gbc39.anchor = GridBagConstraints.CENTER;
+        gbc39.insets = new Insets(0, 0, 0, 0);
+        gbc39.weightx = 1.0;
+        gbc39.weighty = 1.0;
+        scroll38.setViewportView(structureTree);
+        grid23.add(scroll38, gbc39);
+        GridBagConstraints gbc40 = new GridBagConstraints();
+        gbc40.gridx = 0;
+        gbc40.gridy = 0;
+        gbc40.gridwidth = 1;
+        gbc40.gridheight = 1;
+        gbc40.fill = GridBagConstraints.BOTH;
+        gbc40.anchor = GridBagConstraints.CENTER;
+        gbc40.insets = new Insets(0, 0, 0, 0);
+        gbc40.weightx = 0.0;
+        gbc40.weighty = 0.0;
+        grid22.add(grid23, gbc40);
+        layoutSplitPanel.setLeftComponent(grid22);
+        widgetContentScrollPanel = new JScrollPane();
+        attributePanel = new JPanel();
+        attributePanel.setLayout(new GridBagLayout());
+        widgetContentScrollPanel.setViewportView(attributePanel);
+        layoutSplitPanel.setRightComponent(widgetContentScrollPanel);
+        rightBarPanel.add(layoutSplitPanel, "Card2");
+        splitPanel.setRightComponent(rightBarPanel);
+        contentPanel.add(splitPanel, BorderLayout.CENTER);
+    }
+
     public MainForm() {
+        initComponents();
         add(contentPanel);
         setTitle("HOScrcpy");
         initH265Decoder();
@@ -154,7 +479,7 @@ public class MainForm extends JFrame {
         initButtons();
         lblTip.setVisible(false);
         multiFunctionLabel.setTipMessage(MultiFunctionLabel.DEFAULT_TIP_MESSAGE);
-        controlPanel.setVisible(false);
+        controlPanel.setVisible(true);
         rightBarPanel.setVisible(false);
         btnRefreshLayout.setEnabled(false);
         widgetContentScrollPanel.getVerticalScrollBar().setUnitIncrement(30);
@@ -180,6 +505,16 @@ public class MainForm extends JFrame {
         menu.add(menuItemRemoteIpManager);
         menu.add(menuItemInputLayout);
         menu.add(menuItemExportLayout);
+        menuItemReboot.addActionListener(e -> btnReboot.doClick());
+        menu.add(menuItemReboot);
+        menuItemKeepScreenOn.setSelected(SettingUtil.keepScreenOn());
+        btnKeepAwakeRail.setSelected(SettingUtil.keepScreenOn());
+        menuItemKeepScreenOn.addActionListener(e -> setKeepScreenOnEnabled(menuItemKeepScreenOn.isSelected()));
+        menu.add(menuItemKeepScreenOn);
+        menuItemDimScreenOn.setSelected(SettingUtil.dimScreenOn());
+        btnDimRail.setSelected(SettingUtil.dimScreenOn());
+        menuItemDimScreenOn.addActionListener(e -> setDimScreenOnEnabled(menuItemDimScreenOn.isSelected()));
+        menu.add(menuItemDimScreenOn);
         ButtonGroup languageGroup = new ButtonGroup();
         languageGroup.add(menuItemZh);
         languageGroup.add(menuItemEn);
@@ -223,15 +558,341 @@ public class MainForm extends JFrame {
                 hosRemoteDevice.executeShellCommand("uinput -K -d 16 -u 16", 3);
             }
         });
+        btnMenu.addActionListener(e -> {
+            JPopupMenu popup = menu.getPopupMenu();
+            popup.setInvoker(btnMenu);
+            popup.show(btnMenu, 0, btnMenu.getHeight() + 2);
+        });
+        btnPin.addActionListener(e -> setAlwaysOnTop(btnPin.isSelected()));
+        btnFullScreen.addActionListener(e -> toggleFullScreen());
+        btnToggleRail.addActionListener(e -> {
+            boolean show = !controlPanel.isVisible();
+            controlPanel.setVisible(show);
+            btnToggleRail.putClientProperty("collapsed", !show);
+            contentPanel.revalidate();
+            contentPanel.repaint();
+        });
+        contentPanel.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_F11, 0), "toggleFullScreen");
+        contentPanel.getActionMap().put("toggleFullScreen", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                toggleFullScreen();
+            }
+        });
+        uiSyncTimer = new javax.swing.Timer(1000, e -> syncTopBarAndFps());
+        uiSyncTimer.start();
         // 进入后就自动刷新一次设备
         btnRefreshDevice.doClick();
         // 关闭主窗口前收尾录制，避免 MP4 缺 trailer 损坏
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
+                if (uiSyncTimer != null) {
+                    uiSyncTimer.stop();
+                }
                 stopRecording(false, null);
+                restoreScreenTimeoutSync();
+                restoreBrightnessSync();
+                keepScreenOnExecutor.shutdownNow();
             }
         });
+    }
+
+    private void applyKeepScreenOnAsync() {
+        HosRemoteDevice target = hosRemoteDevice;
+        if (target == null || !SettingUtil.keepScreenOn()) {
+            return;
+        }
+        keepScreenOnExecutor.execute(() -> {
+            if (target != hosRemoteDevice || !SettingUtil.keepScreenOn()) {
+                return;
+            }
+            try {
+                target.executeShellCommand("power-shell wakeup", 5);
+                String out = target.executeShellCommand("power-shell timeout -o 86400000", 5);
+                Log.info(TAG, "keep screen on: " + out);
+                if (target == hosRemoteDevice && SettingUtil.keepScreenOn()) {
+                    overriddenDevice = target;
+                } else {
+                    target.executeShellCommand("power-shell timeout -r", 5);
+                }
+            } catch (Exception ex) {
+                Log.error(TAG, "keep screen on failed", ex);
+            }
+        });
+    }
+
+    private void restoreScreenTimeoutAsync() {
+        try {
+            keepScreenOnExecutor.execute(this::restoreScreenTimeoutSync);
+        } catch (Exception ex) {
+            restoreScreenTimeoutSync();
+        }
+    }
+
+    private void restoreScreenTimeoutSync() {
+        HosRemoteDevice target = overriddenDevice;
+        overriddenDevice = null;
+        if (target == null) {
+            return;
+        }
+        try {
+            String out = target.executeShellCommand("power-shell timeout -r", 5);
+            Log.info(TAG, "restore screen timeout: " + out);
+        } catch (Exception ex) {
+            Log.error(TAG, "restore screen timeout failed", ex);
+        }
+    }
+
+    private void applyDimScreenOnAsync() {
+        HosRemoteDevice target = hosRemoteDevice;
+        if (target == null || !SettingUtil.dimScreenOn()) {
+            return;
+        }
+        try {
+            keepScreenOnExecutor.execute(() -> {
+                synchronized (brightnessLock) {
+                    if (target != hosRemoteDevice || !SettingUtil.dimScreenOn() || dimmedDevice == target) {
+                        return;
+                    }
+                    try {
+                        int curBrightness = getDeviceBrightness(target);
+                        if (curBrightness >= 0 && curBrightness <= 1) {
+                            Log.info(TAG, "dim screen on skipped: device brightness already minimum");
+                            return;
+                        }
+                        applyMinBrightness(target);
+                        dimmedDevice = target;
+                        if (target != hosRemoteDevice || !SettingUtil.dimScreenOn()) {
+                            restoreBrightnessSync();
+                        }
+                    } catch (Exception ex) {
+                        Log.error(TAG, "dim screen brightness failed", ex);
+                        dimmedDevice = null;
+                        closeSettingsPage(target);
+                    }
+                }
+            });
+        } catch (Exception ex) {
+            Log.error(TAG, "submit dim task failed", ex);
+        }
+    }
+
+    private void restoreDimScreenOnAsync() {
+        try {
+            keepScreenOnExecutor.execute(this::restoreBrightnessSync);
+        } catch (Exception ex) {
+            restoreBrightnessSync();
+        }
+    }
+
+    private void applyMinBrightness(HosRemoteDevice target) throws Exception {
+        target.executeShellCommand("power-shell wakeup", 5);
+        JsonStructure slider = null;
+        JsonStructure autoToggle = null;
+        try {
+            target.executeShellCommand("aa start -b com.huawei.hmos.settings -a com.huawei.hmos.settings.MainAbility -U display_settings", 5);
+            for (int i = 0; i < 10 && slider == null; i++) {
+                Thread.sleep(500);
+                JsonStructure root = dumpLayoutTree(target);
+                if (hasNodeType(root, "Dialog")) {
+                    target.executeShellCommand("uinput -K -d 2 -u 2", 3);
+                    continue;
+                }
+                slider = findNodeById(root, "brightness_slider");
+                autoToggle = findNodeById(root, "automatic_adjust_toggle");
+            }
+            if (slider == null) {
+                throw new IllegalStateException("brightness_slider not found");
+            }
+            savedAutoBrightnessOn = autoToggle != null && "true".equals(String.valueOf(autoToggle.getAttributes().get("checked")));
+            try {
+                savedSliderValue = Double.parseDouble(slider.getText());
+            } catch (Exception e) {
+                savedSliderValue = 60;
+            }
+            int[] sb = parseBounds(slider.getBounds());
+            if (sb == null) {
+                throw new IllegalStateException("invalid brightness slider bounds");
+            }
+            int y = (sb[1] + sb[3]) / 2;
+            target.executeShellCommand("uinput -T -m " + (sb[2] - 10) + " " + y + " " + (sb[0] + 10) + " " + y + " 300", 8);
+            Thread.sleep(800);
+            Log.info(TAG, "dim screen on applied: currentBrightness=" + getCurrentBrightness(target)
+                    + ", savedSliderValue=" + savedSliderValue + ", savedAutoBrightnessOn=" + savedAutoBrightnessOn);
+        } finally {
+            closeSettingsPage(target);
+        }
+    }
+
+    private void restoreBrightnessSync() {
+        synchronized (brightnessLock) {
+            HosRemoteDevice target = dimmedDevice;
+            dimmedDevice = null;
+            if (target == null) {
+                return;
+            }
+            try {
+                JsonStructure slider = null;
+                JsonStructure autoToggle = null;
+                target.executeShellCommand("aa start -b com.huawei.hmos.settings -a com.huawei.hmos.settings.MainAbility -U display_settings", 5);
+                for (int i = 0; i < 10 && slider == null; i++) {
+                    Thread.sleep(500);
+                    JsonStructure root = dumpLayoutTree(target);
+                    if (hasNodeType(root, "Dialog")) {
+                        target.executeShellCommand("uinput -K -d 2 -u 2", 3);
+                        continue;
+                    }
+                    slider = findNodeById(root, "brightness_slider");
+                    autoToggle = findNodeById(root, "automatic_adjust_toggle");
+                }
+                if (slider != null && autoToggle != null) {
+                    int[] sb = parseBounds(slider.getBounds());
+                    int[] tb = parseBounds(autoToggle.getBounds());
+                    if (sb != null && tb != null) {
+                        boolean currentAutoOn = "true".equals(String.valueOf(autoToggle.getAttributes().get("checked")));
+                        int tx = (tb[0] + tb[2]) / 2;
+                        int ty = (tb[1] + tb[3]) / 2;
+                        if (savedAutoBrightnessOn) {
+                            if (currentAutoOn) {
+                                target.executeShellCommand("uinput -T -c " + tx + " " + ty, 5);
+                                Thread.sleep(500);
+                            }
+                            target.executeShellCommand("uinput -T -c " + tx + " " + ty, 5);
+                            Thread.sleep(1200);
+                        } else {
+                            if (currentAutoOn) {
+                                target.executeShellCommand("uinput -T -c " + tx + " " + ty, 5);
+                                Thread.sleep(500);
+                            }
+                            double val = savedSliderValue > 0 ? savedSliderValue : 60;
+                            int x = (int) (sb[0] + (val / 255.0) * (sb[2] - sb[0] - 12)) + 6;
+                            int y = (sb[1] + sb[3]) / 2;
+                            int curB = getDeviceBrightness(target);
+                            int startX = curB > 0
+                                    ? (int) (sb[0] + (curB / 255.0) * (sb[2] - sb[0] - 12)) + 6
+                                    : sb[0] + 20;
+                            target.executeShellCommand("uinput -T -m " + startX + " " + y + " " + x + " " + y + " 300", 8);
+                            Thread.sleep(800);
+                        }
+                        Log.info(TAG, "restore brightness applied: currentBrightness=" + getCurrentBrightness(target));
+                    }
+                } else {
+                    Log.info(TAG, "restore brightness: slider not found, skip");
+                }
+            } catch (Exception ex) {
+                Log.error(TAG, "restore screen brightness failed", ex);
+            } finally {
+                closeSettingsPage(target);
+            }
+        }
+    }
+
+    private void closeSettingsPage(HosRemoteDevice target) {
+        try {
+            target.executeShellCommand("aa force-stop com.huawei.hmos.settings", 5);
+        } catch (Exception ex) {
+            Log.error(TAG, "force-stop settings failed", ex);
+        }
+        try {
+            target.executeShellCommand("rm -f /data/local/tmp/hos_dim_layout.json", 3);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private boolean hasNodeType(JsonStructure node, String type) {
+        if (node == null) {
+            return false;
+        }
+        if (type.equals(node.getType())) {
+            return true;
+        }
+        for (JsonStructure child : node.getChildren()) {
+            if (hasNodeType(child, type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private JsonStructure dumpLayoutTree(HosRemoteDevice target) {
+        try {
+            target.executeShellCommand("uitest dumpLayout -p /data/local/tmp/hos_dim_layout.json", 10);
+            String json = target.executeShellCommand("cat /data/local/tmp/hos_dim_layout.json", 10);
+            if (json == null) {
+                return null;
+            }
+            int start = json.indexOf('{');
+            int end = json.lastIndexOf('}');
+            if (start < 0 || end <= start) {
+                return null;
+            }
+            return new GsonBuilder().excludeFieldsWithoutExposeAnnotation().create()
+                    .fromJson(json.substring(start, end + 1), JsonStructure.class);
+        } catch (Exception ex) {
+            Log.error(TAG, "dump layout failed", ex);
+            return null;
+        }
+    }
+
+    private JsonStructure findNodeById(JsonStructure node, String id) {
+        if (node == null) {
+            return null;
+        }
+        if (id.equals(node.getAttributes().get("id"))) {
+            return node;
+        }
+        for (JsonStructure child : node.getChildren()) {
+            JsonStructure found = findNodeById(child, id);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private int[] parseBounds(String bounds) {
+        if (bounds == null) {
+            return null;
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]").matcher(bounds);
+        if (m.find()) {
+            return new int[]{Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
+                    Integer.parseInt(m.group(3)), Integer.parseInt(m.group(4))};
+        }
+        return null;
+    }
+
+    private int getDeviceBrightness(HosRemoteDevice target) {
+        try {
+            String dump = target.executeShellCommand("hidumper -s DisplayPowerManagerService", 5);
+            if (dump != null) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("DeviceBrightness=(\\d+)").matcher(dump);
+                if (m.find()) {
+                    return Integer.parseInt(m.group(1));
+                }
+            }
+        } catch (Exception ex) {
+            Log.error(TAG, "get device brightness failed", ex);
+        }
+        return -1;
+    }
+
+    private String getCurrentBrightness(HosRemoteDevice target) {
+        String dump = target.executeShellCommand("hidumper -s DisplayPowerManagerService", 5);
+        if (dump != null) {
+            for (String line : dump.split("\\n")) {
+                if (line.contains("Display Id=")) {
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("Brightness=([0-9.]+)").matcher(line);
+                    if (m.find()) {
+                        return m.group(1);
+                    }
+                }
+            }
+        }
+        return "unknown";
     }
 
     private void startScreenCapture(Device device) {
@@ -304,15 +965,6 @@ public class MainForm extends JFrame {
             }
             packet = packet.data(tempBp);
             avcodec_send_packet(codecCtx, packet);
-            if (avcodec_receive_frame(codecCtx, frame) == 0) {
-                if (!hadBuffer) {
-                    frameRGB.format(AV_PIX_FMT_BGR24);
-                    frameRGB.width(codecCtx.width());
-                    frameRGB.height(codecCtx.height());
-                    av_image_alloc(frameRGB.data(), frameRGB.linesize(), frameRGB.width(), frameRGB.height(), frameRGB.format(), 1);
-                    hadBuffer = true;
-                }
-            }
 
             if (screenRecorder.isRecording()) {
                 byte[] nal = new byte[pktSize.get()];
@@ -324,58 +976,186 @@ public class MainForm extends JFrame {
                 }
             }
 
-            if (frameRGB.width() != codecCtx.width() || frameRGB.height() != codecCtx.height()) {
-                hadScreenSizeChange = true;
-            }
-
-            if (hadScreenSizeChange) {
-                av_freep(frameRGB.data());
-                av_freep(frameRGB.getPointer());
-                av_frame_free(frameRGB.data());
-                av_frame_free(frameRGB);
-                av_free(frameRGB);
-                frameRGB = av_frame_alloc();
-                frameRGB.format(AV_PIX_FMT_BGR24);
-                frameRGB.width(codecCtx.width());
-                frameRGB.height(codecCtx.height());
-                av_image_alloc(frameRGB.data(), frameRGB.linesize(), frameRGB.width(), frameRGB.height(), frameRGB.format(), 1);
-            }
-            setSwf();
-            sws_scale(swsContext, frame.data(), frame.linesize(), 0, frame.height(), frameRGB.data(), frameRGB.linesize());
-            try {
-                setImg();
-                DataBufferByte buffer = (DataBufferByte) img.getRaster().getDataBuffer();
-                frameRGB.data(0).get(buffer.getData());
-                imageQueue.offer(img);
-                if (hadScreenSizeChange || isFirstTimeEnterScreenCapture) {
-                    changeFrameByImgSize(img.getWidth(), img.getHeight());
-                    isFirstTimeEnterScreenCapture = false;
-                    // 将当前窗口重新居中显示
-                    try {
-                        Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-                        int x = (screenSize.width - getWidth()) / 2;
-                        int y = (screenSize.height - getHeight()) / 2;
-                        setLocation(x, y);
-                    } catch (Exception ex) {
-                        Log.info(TAG, "change location failed: " + ex);
+            if (avcodec_receive_frame(codecCtx, frame) == 0) {
+                if (frameRGB.width() != codecCtx.width() || frameRGB.height() != codecCtx.height()) {
+                    hadScreenSizeChange = true;
+                }
+                if (!hadBuffer || hadScreenSizeChange) {
+                    av_freep(frameRGB.data());
+                    frameRGB.format(AV_PIX_FMT_BGR24);
+                    frameRGB.width(codecCtx.width());
+                    frameRGB.height(codecCtx.height());
+                    av_image_alloc(frameRGB.data(), frameRGB.linesize(), frameRGB.width(), frameRGB.height(), frameRGB.format(), 1);
+                    hadBuffer = true;
+                }
+                setSwf();
+                sws_scale(swsContext, frame.data(), frame.linesize(), 0, frame.height(), frameRGB.data(), frameRGB.linesize());
+                try {
+                    setImg();
+                    DataBufferByte buffer = (DataBufferByte) img.getRaster().getDataBuffer();
+                    frameRGB.data(0).get(buffer.getData());
+                    imageQueue.offer(img);
+                    frameCounter++;
+                    if (hadScreenSizeChange || isFirstTimeEnterScreenCapture) {
+                        changeFrameByImgSize(img.getWidth(), img.getHeight());
+                        isFirstTimeEnterScreenCapture = false;
+                        // 将当前窗口重新居中显示
+                        try {
+                            Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
+                            int x = (screenSize.width - getWidth()) / 2;
+                            int y = (screenSize.height - getHeight()) / 2;
+                            setLocation(x, y);
+                        } catch (Exception ex) {
+                            Log.info(TAG, "change location failed: " + ex);
+                        }
                     }
+                    if (multiFunctionLabel.isScreenCapturingMode()) {
+                        multiFunctionLabel.setImage(img);
+                    }
+                } catch (Exception ex) {
+                    Log.info(TAG, "change location fail:" + ex);
                 }
-                if (multiFunctionLabel.isScreenCapturingMode()) {
-                    multiFunctionLabel.setImage(img);
-                }
-            } catch (Exception ex) {
-                Log.info(TAG, "change location fail:" + ex);
+                hadScreenSizeChange = false;
             }
 
         }
     }
 
     private void changeFrameByImgSize(int width, int height) {
-        // 默认设置为设备分辨率的三分之一大小
+        if (width <= 0 || height <= 0) {
+            return;
+        }
         double aspectRatio = (double) width / height;
-        int imgSizeWidth = (int) (width * 0.35);
-        int imgSizeHeight = (int) (imgSizeWidth / aspectRatio);
-        setSize(imgSizeWidth + controlPanel.getWidth(), imgSizeHeight + layoutToolBar.getHeight());
+        Rectangle maxBounds = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        int maxVideoH = (int) ((maxBounds.height - 110) * 0.85);
+        int videoH = Math.max(380, Math.min(700, maxVideoH));
+        int videoW = (int) Math.round(videoH * aspectRatio);
+        int maxVideoW = (int) (maxBounds.width * 0.6);
+        if (videoW > maxVideoW) {
+            videoW = maxVideoW;
+            videoH = (int) Math.round(videoW / aspectRatio);
+        }
+        resizeWindowToVideo(videoW, videoH);
+    }
+
+    private int getWindowChromeHeight() {
+        Insets ins = getInsets();
+        int topBarH = topBar != null && topBar.getHeight() > 0 ? topBar.getHeight() : 38;
+        int tipH = lblTip != null && lblTip.isVisible() ? lblTip.getPreferredSize().height : 0;
+        int insetsV = ins.top > 0 ? ins.top + ins.bottom : 28;
+        return topBarH + tipH + insetsV;
+    }
+
+    private void resizeWindowToVideo(int videoW, int videoH) {
+        if (videoW <= 0 || videoH <= 0) {
+            return;
+        }
+        if (isFullScreen()) {
+            fullScreenDevice.setFullScreenWindow(null);
+            fullScreenDevice = null;
+        }
+        if (isFrameMaximized()) {
+            setExtendedState(Frame.NORMAL);
+        }
+        Insets ins = getInsets();
+        int railW = controlPanel.isVisible() ? controlPanel.getPreferredSize().width : 0;
+        int rightW = rightBarPanel.isVisible() ? RIGHT_BAR_SIZE + 4 : 0;
+        int extraW = ins.left + ins.right + railW + rightW + splitPanel.getDividerSize();
+        setSize(videoW + extraW, videoH + getWindowChromeHeight());
+        revalidate();
+        if (rightW > 0) {
+            splitPanel.setDividerLocation(Math.max(100, splitPanel.getWidth() - RIGHT_BAR_SIZE - splitPanel.getDividerSize()));
+        }
+    }
+
+    private void fitWindowToVideo() {
+        BufferedImage current = multiFunctionLabel.getImage();
+        if (current == null) {
+            changeFrameByImgSize(1320, 2232);
+            return;
+        }
+        double aspectRatio = (double) current.getWidth() / current.getHeight();
+        Rectangle maxBounds = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        int videoH = Math.min(700, maxBounds.height - 140);
+        int videoW = (int) Math.round(videoH * aspectRatio);
+        resizeWindowToVideo(videoW, videoH);
+    }
+
+    private boolean isFullScreen() {
+        return fullScreenDevice != null && fullScreenDevice.getFullScreenWindow() == this;
+    }
+
+    private void toggleFullScreen() {
+        try {
+            GraphicsDevice gd = getGraphicsConfiguration() != null ? getGraphicsConfiguration().getDevice()
+                    : GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice();
+            if (isFullScreen()) {
+                gd.setFullScreenWindow(null);
+                fullScreenDevice = null;
+            } else {
+                if (isFrameMaximized()) {
+                    setExtendedState(Frame.NORMAL);
+                }
+                fullScreenDevice = gd;
+                gd.setFullScreenWindow(this);
+                if (gd.getFullScreenWindow() != this) {
+                    fullScreenDevice = null;
+                    setExtendedState(Frame.MAXIMIZED_BOTH);
+                }
+            }
+        } catch (Exception ex) {
+            fullScreenDevice = null;
+            setExtendedState(isFrameMaximized() ? Frame.NORMAL : Frame.MAXIMIZED_BOTH);
+        }
+    }
+
+    private void syncTopBarAndFps() {
+        long now = frameCounter;
+        int fps = (int) (now - lastFpsFrameCount);
+        lastFpsFrameCount = now;
+        String fpsText = String.valueOf(Math.max(0, fps));
+        if (!fpsText.equals(fpsBadge.getText())) {
+            fpsBadge.setText(fpsText);
+        }
+        boolean connected = hosRemoteDevice != null;
+        CardLayout cardLayout = (CardLayout) topLeftStack.getLayout();
+        cardLayout.show(topLeftStack, connected ? "casting" : "idle");
+        if (connected) {
+            String label = null;
+            Device sel = (Device) cmbSn.getSelectedItem();
+            if (sel != null && sel.getSn().equals(hosRemoteDevice.getSn())) {
+                label = sel.toString();
+            }
+            if (label == null) {
+                label = hosRemoteDevice.getSn();
+            }
+            if (!label.equals(lblHeaderDevice.getText())) {
+                lblHeaderDevice.setText(label);
+            }
+        }
+        btnToggleRail.putClientProperty("collapsed", !controlPanel.isVisible());
+    }
+
+    private void setKeepScreenOnEnabled(boolean selected) {
+        menuItemKeepScreenOn.setSelected(selected);
+        btnKeepAwakeRail.setSelected(selected);
+        SettingUtil.setKeepScreenOn(selected);
+        if (selected) {
+            applyKeepScreenOnAsync();
+        } else {
+            restoreScreenTimeoutAsync();
+        }
+    }
+
+    private void setDimScreenOnEnabled(boolean selected) {
+        menuItemDimScreenOn.setSelected(selected);
+        btnDimRail.setSelected(selected);
+        SettingUtil.setDimScreenOn(selected);
+        if (selected) {
+            applyDimScreenOnAsync();
+        } else {
+            restoreDimScreenOnAsync();
+        }
     }
 
     private void setSwf() {
@@ -520,6 +1300,8 @@ public class MainForm extends JFrame {
             btnEnterScreenCapture.setText(I18n.get("btn.enterCapture"));
             rightBarPanel.setVisible(false);
             controlPanel.setVisible(false);
+            restoreScreenTimeoutAsync();
+            restoreDimScreenOnAsync();
             hosRemoteDevice = null;
             updateRecordButton();
             return;
@@ -614,8 +1396,8 @@ public class MainForm extends JFrame {
             }
             // 切换面板
             CardLayout layout = (CardLayout) rightBarPanel.getLayout();
-            layout.show(rightBarPanel, "Card1");
-            controlPanel.setVisible(false);
+            layout.show(rightBarPanel, "Card2");
+            controlPanel.setVisible(true);
             btnRefreshLayout.setEnabled(true);
             btnEnterScreenCapture.setEnabled(true);
             multiFunctionLabel.setScreenCapturingMode(false);
@@ -645,8 +1427,8 @@ public class MainForm extends JFrame {
                 int height = multiFunctionLabel.getImage().getHeight();
                 int width = multiFunctionLabel.getImage().getWidth();
                 double aspectRatio = (double) width / height;
-                double resultWidth = multiFunctionLabel.getHeight() * aspectRatio;
-                setSize((int) resultWidth + 20, getSize().height);
+                int videoH = Math.max(200, getHeight() - getWindowChromeHeight());
+                resizeWindowToVideo((int) Math.round(videoH * aspectRatio), videoH);
             }
             if (!hosRemoteDevice.isOnline()) {
                 MessageUtil.showInfoMessage(MainForm.this, I18n.format("msg.deviceDisconnected", hosRemoteDevice.getSn()));
@@ -696,8 +1478,8 @@ public class MainForm extends JFrame {
 
         // 切换面板
         CardLayout layout = (CardLayout) rightBarPanel.getLayout();
-        layout.show(rightBarPanel, "Card1");
-        controlPanel.setVisible(false);
+        layout.show(rightBarPanel, "Card2");
+        controlPanel.setVisible(true);
         btnRefreshLayout.setEnabled(true);
         btnEnterScreenCapture.setEnabled(true);
         multiFunctionLabel.setScreenCapturingMode(false);
@@ -1221,7 +2003,13 @@ public class MainForm extends JFrame {
         @Override
         public void onData(ByteBuffer byteBuffer) {
             try {
-                decodeH264(byteBuffer.array());
+                if (byteBuffer.hasArray()) {
+                    decodeH264(byteBuffer.array());
+                } else {
+                    byte[] h264 = new byte[byteBuffer.remaining()];
+                    byteBuffer.get(h264);
+                    decodeH264(h264);
+                }
             } catch (Exception ex) {
                 Log.info(TAG, "decodeH264 error: " + ex);
             }
@@ -1244,6 +2032,8 @@ public class MainForm extends JFrame {
                 MessageUtil.showInfoMessage(MainForm.this, I18n.format("msg.captureFailed", throwable));
             }
             lblTip.setVisible(false);
+            restoreScreenTimeoutAsync();
+            restoreDimScreenOnAsync();
             hosRemoteDevice = null;
             multiFunctionLabel.setScreenCapturingMode(false);
             controlPanel.setVisible(false);
@@ -1253,6 +2043,8 @@ public class MainForm extends JFrame {
         @Override
         public void onReady() {
             Log.info(TAG, "get h264 ready");
+            applyKeepScreenOnAsync();
+            applyDimScreenOnAsync();
             multiFunctionLabel.setScreenCapturingMode(true);
             multiFunctionLabel.setTipMessage(MultiFunctionLabel.STREAM_READY_TIP_MESSAGE);
             hosRemoteDevice.executeShellCommand("uinput -M -m 100 100 200 200 --trace", 2);
@@ -1488,23 +2280,6 @@ public class MainForm extends JFrame {
     }
 
     private void initButtons() {
-        btnVolumeDown.setIcon(new ImageIcon(FileUtil.readResourceFileByteArray("pic/VolumeDown.png")));
-        btnVolumeUp.setIcon(new ImageIcon(FileUtil.readResourceFileByteArray("pic/VolumeUp.png")));
-        btnPower.setIcon(new ImageIcon(FileUtil.readResourceFileByteArray("pic/Power.png")));
-        btnMouseEvent.setIcon(new ImageIcon(FileUtil.readResourceFileByteArray("pic/Mouse.png")));
-        btnBack.setIcon(new ImageIcon(FileUtil.readResourceFileByteArray("pic/GoBack.png")));
-        btnReboot.setIcon(new ImageIcon(FileUtil.readResourceFileByteArray("pic/Reboot.png")));
-        btnVolumeUp.setPreferredSize(new Dimension(30, 30));
-        btnVolumeDown.setPreferredSize(new Dimension(30, 30));
-        btnPower.setPreferredSize(new Dimension(30, 30));
-        btnBack.setPreferredSize(new Dimension(30, 30));
-        btnMouseEvent.setPreferredSize(new Dimension(30, 30));
-        btnReboot.setPreferredSize(new Dimension(30, 30));
-        btnBack.setToolTipText(I18n.get("tip.back"));
-        btnVolumeDown.setToolTipText(I18n.get("tip.volumeDown"));
-        btnVolumeUp.setToolTipText(I18n.get("tip.volumeUp"));
-        btnMouseEvent.setToolTipText(I18n.get("tip.mouse"));
-        btnPower.setToolTipText(I18n.get("tip.power"));
         btnReboot.setToolTipText(I18n.get("tip.reboot"));
         btnRecord = new JToggleButton();
         try {
@@ -1516,35 +2291,118 @@ public class MainForm extends JFrame {
         }
         btnRecord.setIcon(recordIconIdle);
         btnRecord.setToolTipText(I18n.get("tip.record"));
-        btnRecord.setPreferredSize(new Dimension(30, 30));
         btnRecord.setEnabled(false);
-        // 顶部工具栏恢复双按钮布局(录制按钮移入右侧控件区),占位JLabel作横向弹簧
-        GridBagLayout toolBarLayout = (GridBagLayout) layoutToolBar.getLayout();
-        for (Component c : layoutToolBar.getComponents()) {
-            if (c instanceof JLabel) {
-                GridBagConstraints glue = toolBarLayout.getConstraints(c);
-                glue.gridx = 2;
-                glue.gridy = 0;
-                glue.weightx = 1;
-                glue.weighty = 0;
-                toolBarLayout.setConstraints(c, glue);
-            }
-        }
-        GridBagConstraints seeGbc = toolBarLayout.getConstraints(btnSeeWidget);
-        seeGbc.gridx = 0;
-        seeGbc.gridy = 0;
-        seeGbc.weightx = 0;
-        seeGbc.weighty = 0;
-        toolBarLayout.setConstraints(btnSeeWidget, seeGbc);
-        GridBagConstraints refreshGbc = toolBarLayout.getConstraints(btnRefreshLayout);
-        refreshGbc.gridx = 1;
-        refreshGbc.gridy = 0;
-        refreshGbc.weightx = 0;
-        refreshGbc.weighty = 0;
-        toolBarLayout.setConstraints(btnRefreshLayout, refreshGbc);
         btnRecord.addActionListener(btnRecordListener);
         updateRecordButton();
         initScreenshotButtons();
+        buildSideRail();
+    }
+
+    private void buildSideRail() {
+        controlPanel.removeAll();
+
+        HoStyle.styleIconButton(btnMouseEvent, "mouse");
+        btnMouseEvent.setToolTipText(I18n.get("tip.mouse"));
+        HoStyle.styleIconButton(btnFullScreenshot, "camera");
+        btnFullScreenshot.setToolTipText(I18n.get("tip.fullScreenshot"));
+        HoStyle.styleIconButton(btnRegionScreenshot, "crop");
+        btnRegionScreenshot.setToolTipText(I18n.get("tip.regionScreenshot"));
+        HoStyle.stylePlainBase(btnRecord);
+        btnRecord.setToolTipText(I18n.get("tip.record"));
+
+        HoStyle.styleIconButton(btnSeeWidget, "layers");
+        btnSeeWidget.setToolTipText(I18n.get("btn.seeWidget"));
+        HoStyle.styleIconButton(btnRefreshLayout, "refresh");
+        btnRefreshLayout.setToolTipText(I18n.get("btn.refreshLayout"));
+
+        btnFitRail = new JButton();
+        HoStyle.styleIconButton(btnFitRail, "fit");
+        btnFitRail.setToolTipText(I18n.get("tip.fitWindow"));
+        btnFitRail.addActionListener(e -> fitWindowToVideo());
+
+        btnKeepAwakeRail = new JToggleButton();
+        HoStyle.styleIconButton(btnKeepAwakeRail, "sun");
+        btnKeepAwakeRail.setToolTipText(I18n.get("tip.screenAwake"));
+        btnKeepAwakeRail.setSelected(SettingUtil.keepScreenOn());
+        btnKeepAwakeRail.addActionListener(e -> setKeepScreenOnEnabled(btnKeepAwakeRail.isSelected()));
+
+        btnDimRail = new JToggleButton();
+        HoStyle.styleIconButton(btnDimRail, "dim");
+        btnDimRail.setToolTipText(I18n.get("tip.dimBrightness"));
+        btnDimRail.setSelected(SettingUtil.dimScreenOn());
+        btnDimRail.addActionListener(e -> setDimScreenOnEnabled(btnDimRail.isSelected()));
+
+        HoStyle.styleIconButton(btnVolumeUp, "volUp");
+        btnVolumeUp.setToolTipText(I18n.get("tip.volumeUp"));
+        HoStyle.styleIconButton(btnVolumeDown, "volDown");
+        btnVolumeDown.setToolTipText(I18n.get("tip.volumeDown"));
+        HoStyle.styleIconButton(btnBack, "back");
+        btnBack.setToolTipText(I18n.get("tip.back"));
+
+        btnHomeRail = new JButton();
+        HoStyle.styleIconButton(btnHomeRail, "home");
+        btnHomeRail.setToolTipText(I18n.get("tip.home"));
+        btnHomeRail.addActionListener(e -> {
+            if (hosRemoteDevice != null) {
+                hosRemoteDevice.executeShellCommand("uinput -K -d 1 -u 1", 3);
+            }
+        });
+
+        btnRecentRail = new JButton();
+        HoStyle.styleIconButton(btnRecentRail, "recent");
+        btnRecentRail.setToolTipText(I18n.get("tip.recent"));
+        btnRecentRail.addActionListener(e -> {
+            if (hosRemoteDevice != null) {
+                hosRemoteDevice.executeShellCommand("uinput -K -d 2076 -i 50 -d 2049 -i 100 -u 2049 -i 50 -u 2076", 5);
+            }
+        });
+
+        HoStyle.styleIconButton(btnPower, "power");
+        btnPower.setToolTipText(I18n.get("tip.power"));
+
+        fpsBadge = new HoStyle.FpsBadge();
+        fpsBadge.setToolTipText(I18n.get("tip.fps"));
+
+        controlPanel.add(fpsBadge);
+        controlPanel.add(Box.createVerticalStrut(8));
+        controlPanel.add(btnMouseEvent);
+        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(btnFullScreenshot);
+        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(btnRegionScreenshot);
+        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(btnRecord);
+        controlPanel.add(Box.createVerticalStrut(5));
+        controlPanel.add(HoStyle.divider());
+        controlPanel.add(Box.createVerticalStrut(5));
+        controlPanel.add(btnSeeWidget);
+        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(btnRefreshLayout);
+        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(btnFitRail);
+        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(btnKeepAwakeRail);
+        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(btnDimRail);
+        controlPanel.add(Box.createVerticalStrut(5));
+        controlPanel.add(HoStyle.divider());
+        controlPanel.add(Box.createVerticalStrut(5));
+        controlPanel.add(btnVolumeUp);
+        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(btnVolumeDown);
+        controlPanel.add(Box.createVerticalStrut(5));
+        controlPanel.add(HoStyle.divider());
+        controlPanel.add(Box.createVerticalStrut(5));
+        controlPanel.add(btnBack);
+        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(btnHomeRail);
+        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(btnRecentRail);
+        controlPanel.add(Box.createVerticalStrut(5));
+        controlPanel.add(HoStyle.divider());
+        controlPanel.add(Box.createVerticalStrut(5));
+        controlPanel.add(btnPower);
+        controlPanel.add(Box.createVerticalGlue());
     }
 
     /** 录制中图标:红色摄像机+下方叠加mm:ss计时,保持30x30按钮尺寸 */
@@ -1577,45 +2435,11 @@ public class MainForm extends JFrame {
         return out;
     }
 
-    /** 截图按钮放入右侧按钮区现有按钮下方(不改.form,运行时调整布局),纵向弹簧移到末尾 */
     private void initScreenshotButtons() {
         btnFullScreenshot = new JButton();
-        btnFullScreenshot.setIcon(new ImageIcon(FileUtil.readResourceFileByteArray("pic/FullScreenshot.png")));
         btnFullScreenshot.setToolTipText(I18n.get("tip.fullScreenshot"));
-        btnFullScreenshot.setPreferredSize(new Dimension(30, 30));
         btnRegionScreenshot = new JToggleButton();
-        btnRegionScreenshot.setIcon(new ImageIcon(FileUtil.readResourceFileByteArray("pic/RegionScreenshot.png")));
         btnRegionScreenshot.setToolTipText(I18n.get("tip.regionScreenshot"));
-        btnRegionScreenshot.setPreferredSize(new Dimension(30, 30));
-        GridBagLayout controlLayout = (GridBagLayout) controlPanel.getLayout();
-        for (Component c : controlPanel.getComponents()) {
-            GridBagConstraints gbc = controlLayout.getConstraints(c);
-            if (gbc.weighty == 1.0) {
-                gbc.gridy = 9;
-                controlLayout.setConstraints(c, gbc);
-            }
-        }
-        GridBagConstraints recordGbc = new GridBagConstraints();
-        recordGbc.gridx = 0;
-        recordGbc.gridy = 6;
-        recordGbc.fill = GridBagConstraints.HORIZONTAL;
-        recordGbc.weightx = 0;
-        recordGbc.weighty = 0;
-        controlPanel.add(btnRecord, recordGbc);
-        GridBagConstraints fullGbc = new GridBagConstraints();
-        fullGbc.gridx = 0;
-        fullGbc.gridy = 7;
-        fullGbc.fill = GridBagConstraints.HORIZONTAL;
-        fullGbc.weightx = 0;
-        fullGbc.weighty = 0;
-        controlPanel.add(btnFullScreenshot, fullGbc);
-        GridBagConstraints regionGbc = new GridBagConstraints();
-        regionGbc.gridx = 0;
-        regionGbc.gridy = 8;
-        regionGbc.fill = GridBagConstraints.HORIZONTAL;
-        regionGbc.weightx = 0;
-        regionGbc.weighty = 0;
-        controlPanel.add(btnRegionScreenshot, regionGbc);
         btnFullScreenshot.addActionListener(btnFullScreenshotListener);
         btnRegionScreenshot.addActionListener(btnRegionScreenshotListener);
     }
@@ -1729,6 +2553,19 @@ public class MainForm extends JFrame {
         menuItemRemoteIpManager.setText(I18n.get("menu.remote"));
         menuItemInputLayout.setText(I18n.get("menu.importLayout"));
         menuItemExportLayout.setText(I18n.get("menu.exportLayout"));
+        menuItemKeepScreenOn.setText(I18n.get("menu.keepScreenOn"));
+        menuItemDimScreenOn.setText(I18n.get("menu.dimScreenOn"));
+        menuItemReboot.setText(I18n.get("menu.reboot"));
+        btnMenu.setText(I18n.get("menu"));
+        btnPin.setToolTipText(I18n.get("tip.pinTop"));
+        btnFullScreen.setToolTipText(I18n.get("tip.fullscreen"));
+        btnToggleRail.setToolTipText(I18n.get("tip.collapseRail"));
+        btnHomeRail.setToolTipText(I18n.get("tip.home"));
+        btnRecentRail.setToolTipText(I18n.get("tip.recent"));
+        btnFitRail.setToolTipText(I18n.get("tip.fitWindow"));
+        btnKeepAwakeRail.setToolTipText(I18n.get("tip.screenAwake"));
+        btnDimRail.setToolTipText(I18n.get("tip.dimBrightness"));
+        fpsBadge.setToolTipText(I18n.get("tip.fps"));
         // 录制计时显示在图标与tooltip上,tooltip按当前语言重新格式化
         if (recordTimer != null) {
             long sec = (System.currentTimeMillis() - recordStartMillis) / 1000;
@@ -1872,6 +2709,7 @@ public class MainForm extends JFrame {
                     }
                     if (multiFunctionLabel.isScreenCapturingMode()) {
                         multiFunctionLabel.setImage(bufferedImage);
+                        frameCounter++;
                     }
                 } catch (IOException e) {
                     Log.info(TAG, "process image error: " + e);
@@ -1883,6 +2721,8 @@ public class MainForm extends JFrame {
                 Log.error(TAG, "get image error", throwable);
                 stopRegionSelect();
                 MessageUtil.showInfoMessage(MainForm.this, I18n.format("msg.imageStreamFailed", throwable));
+                restoreScreenTimeoutAsync();
+                restoreDimScreenOnAsync();
                 hosRemoteDevice = null;
                 multiFunctionLabel.setScreenCapturingMode(false);
                 controlPanel.setVisible(false);
@@ -1892,6 +2732,8 @@ public class MainForm extends JFrame {
             @Override
             public void onReady() {
                 Log.info(TAG, "get image ready");
+                applyKeepScreenOnAsync();
+                applyDimScreenOnAsync();
             }
         });
     }
