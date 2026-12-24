@@ -8,6 +8,10 @@
 - **全新扁平化工具栏界面**：顶部操作栏 + 右侧可折叠工具栏 + 实时帧率（FPS）徽标，支持窗口置顶、全屏（F11）与窗口大小一键适配。
 - **屏幕状态控制**：投屏时保持亮屏（防锁屏）、亮度调至最暗；菜单项与工具栏图标双向同步，正常关闭窗口自动恢复设备原来的息屏超时与屏幕亮度。
 - **反向控制与按键模拟**：鼠标点击/滑动注入、键盘输入、中文输入法文本上屏、音量加减、返回、Home、多任务、电源键与重启设备。
+- **顺手的外设交互**：右键点击即手机返回键；鼠标滚轮或触控板双指滚动自动转换为页面触摸滑动（合并高频滚动事件并分步下发）。
+- **低延迟输入队列**：原生 `shim/hdc` 拦截鼠标/触控/按键 `uinput` 指令写入本地队列，由后台 `hdc-worker` 合并连发指令并顺序下发，避免阻塞 Swing 界面线程；按目标芯片现场编译 shim，不会触发跨架构 `Bad CPU type in executable` 错误。
+- **投屏通道自愈**：macOS 启动器自动清理上次异常退出残留的设备端投屏守护进程与失效端口转发（若检测到其它活跃会话占用则提示而不强杀）。
+- **原生 Dock 图标**：应用内设置窗口与 Dock 图标，无需额外复制运行时。
 - **截图与录屏**：全屏 JPEG 截图、鼠标拖拽框选区域截图、MP4 视频录制（切换设备、切图片流或分辨率变化时自动停止保存）。
 - **控件树查看与 Layout 导入导出**：查看控件 XPath、点击坐标与范围，支持模糊匹配定位与 JSON 文件导入分析（也可直接拖入图片/JSON 到窗口）。
 - **中英文双语切换**：菜单 →「语言 / Language」即时切换界面语言。
@@ -61,6 +65,28 @@ java -jar target/HOScrcpy-1.0-SNAPSHOT.jar
 
 > 注意：`hosScrcpy` jar 内部存在仅大小写不同的类名（如 `G.class` / `g.class`），因此保持外置 `lib/` 加载，不要强行合入同一个 uber-jar。
 
+## 构建 macOS 全内置 DMG
+
+`packaging/macos/` 提供了完整的零安装打包脚本（JRE 与官方 `hdc` 二进制体积较大且分架构，作为构建输入不纳入 git 仓库）：
+
+- `build_dmg.sh`：按 `--arch` 裁剪主 jar 中另一架构的 FFmpeg 原生库，现场用 `clang -arch` 编译对应架构的输入 shim，内置 JRE 与 `hdc` 并生成启动器（含输入队列、通道自愈、去隔离安装脚本）。
+- `hdc.c` / `hdc-worker`：输入指令异步队列的原生代理与后台合并下发器。
+- `AppIcon.icns`：应用图标。
+
+准备对应架构的 Zulu JRE 8 目录（含 `bin/java`）与官方 `hdc` 目录（含 `hdc` 及 `libusb_shared.dylib`）后执行：
+
+```bash
+./packaging/macos/build_dmg.sh \
+  --arch x86_64 \
+  --jar target/HOScrcpy-1.0-SNAPSHOT.jar \
+  --sdk-jar target/lib/hosScrcpy-1.0.20-beta.jar \
+  --jre /path/to/x64-jre \
+  --hdc /path/to/x64-hdc-dir \
+  --out HOScrcpy-1.0.0-macOS-Intel.dmg
+```
+
+Apple Silicon 版本将 `--arch` 改为 `arm64`、`--jre`/`--hdc` 指向 arm64 版本即可。
+
 ## 手机端准备
 
 1. HarmonyOS NEXT 手机开启「开发者模式」与「USB 调试」，数据线连接电脑并在手机上确认调试授权。
@@ -80,6 +106,7 @@ java -jar target/HOScrcpy-1.0-SNAPSHOT.jar
 |   |-- i18n/                  # 中英文文案 properties
 |   `-- libs/                  # hosScrcpy-1.0.20-beta.jar（SDK 依赖，已被 git 跟踪）
 |-- web_demo/                  # 基于 WebSocket + jmuxer 的浏览器投屏示例（旧版 SDK 示例）
+|-- packaging/macos/           # macOS 零安装 DMG 打包脚本、原生输入代理与图标
 `-- pom.xml                    # Maven 与 shade 打包配置
 ```
 

@@ -1,0 +1,109 @@
+#!/bin/bash
+# 常驻 worker：按 FIFO 串行下发 shim 收进来的输入指令
+# 用法：hdc-worker [锚点pid|--once]
+# 依赖环境变量：HOSCRCPY_REAL_HDC、HOSCRCPY_QUEUE_DIR
+
+REAL="${HOSCRCPY_REAL_HDC:-}"
+Q="${HOSCRCPY_QUEUE_DIR:-/tmp/hoscrcpy-input-$(id -u)}"
+MODE="${1:-}"
+ANCHOR=""
+[ "$MODE" = "--once" ] || ANCHOR="$MODE"
+
+if [ -z "$REAL" ] || [ ! -x "$REAL" ]; then exit 1; fi
+mkdir -p "$Q" 2>/dev/null
+
+LOCK="$Q/lock"
+B="$Q/batch.$$"
+acquire() {
+    mkdir "$LOCK" 2>/dev/null && return 0
+    local holder
+    holder=$(cat "$LOCK/pid" 2>/dev/null || echo 0)
+    if [ "${holder:-0}" -gt 0 ] 2>/dev/null && kill -0 "$holder" 2>/dev/null; then
+        return 1
+    fi
+    rm -rf "$LOCK"
+    mkdir "$LOCK" 2>/dev/null
+}
+if ! acquire; then exit 0; fi
+echo "$$" >"$LOCK/pid"
+echo "$$" >"$Q/wpid"
+cleanup_worker() {
+    rm -f "$B"
+    rm -f "$Q/wpid" "$Q/batch" "$Q/queue"
+    rm -rf "$LOCK"
+    rmdir "$Q" 2>/dev/null || true
+}
+trap cleanup_worker EXIT
+trap 'exit 0' INT TERM
+
+send() { # send <TAB 分隔的 hdc 前置参数> <设备端命令>
+    local -a pa
+    IFS=$'\t' read -r -a pa <<<"$1"
+    if [ ${#pa[@]} -gt 0 ]; then
+        "$REAL" "${pa[@]}" shell "$2" >/dev/null 2>&1
+    else
+        "$REAL" shell "$2" >/dev/null 2>&1
+    fi
+}
+
+idle=0
+while :; do
+    if [ ! -s "$Q/queue" ]; then
+        if [ "$MODE" = "--once" ]; then break; fi
+        # 常驻模式只跟锚点生死，不做空闲超时（否则下次输入会堆在队列里没人取）
+        if [ -n "$ANCHOR" ]; then
+            kill -0 "$ANCHOR" 2>/dev/null || break
+        else
+            idle=$(( idle + 1 ))
+            [ "$idle" -ge 200 ] && break
+        fi
+        sleep 0.01
+        continue
+    fi
+    idle=0
+    mv -f "$Q/queue" "$B" 2>/dev/null || continue
+
+    KIND=(); PRE=(); TXT=(); VAL=()
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        pre="${line%%|*}"
+        payload="${line#*|}"
+        IFS=' ' read -r -a P <<<"$payload"
+        n=${#KIND[@]}; last=$(( n - 1 ))
+        if [ "${P[0]:-}" = "uinput" ] && [ "${P[1]:-}" = "-M" ] && [ "${P[2]:-}" = "-m" ]; then
+            coord="${P[3]:-} ${P[4]:-}"
+            if [ "${P[5]:-}" = "-s" ]; then
+                if [ "$last" -ge 0 ] && [ "${KIND[$last]}" = scroll ] && [ "${TXT[$last]}" = "$coord" ]; then
+                    VAL[$last]=$(( ${VAL[$last]} + ${P[6]:-0} ))
+                    continue
+                fi
+                KIND[$n]=scroll; PRE[$n]="$pre"; TXT[$n]="$coord"; VAL[$n]="${P[6]:-0}"
+                continue
+            fi
+            if [ "$last" -ge 0 ] && [ "${KIND[$last]}" = move ] && [ "${TXT[$last]}" = "$coord" ]; then
+                PRE[$last]="$pre"; continue
+            fi
+            KIND[$n]=move; PRE[$n]="$pre"; TXT[$n]="$payload"; VAL[$n]=0
+            continue
+        fi
+        KIND[$n]=raw; PRE[$n]="$pre"; TXT[$n]="$payload"; VAL[$n]=0
+    done <"$B"
+
+    for (( i = 0; i < ${#KIND[@]}; i++ )); do
+        if [ "${KIND[$i]}" = scroll ]; then
+            d="${VAL[$i]}"; sign=1; mag="$d"
+            [ "$d" -lt 0 ] && { sign=-1; mag=$(( -d )); }
+            [ "$mag" -gt 10000 ] && mag=10000
+            while [ "$mag" -gt 0 ]; do
+                s=$mag; [ $s -gt 500 ] && s=500
+                send "${PRE[$i]}" "uinput -M -m ${TXT[$i]} -s $(( sign * s ))"
+                mag=$(( mag - s ))
+            done
+        else
+            send "${PRE[$i]}" "${TXT[$i]}"
+        fi
+    done
+    rm -f "$B"
+done
+
+exit 0

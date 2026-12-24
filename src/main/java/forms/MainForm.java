@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder;
 import com.huawei.hosscrcpy.api.HosRemoteConfig;
 import com.huawei.hosscrcpy.api.HosRemoteDevice;
 import com.huawei.hosscrcpy.api.ScreenCapCallback;
+import com.huawei.hosscrcpy.api.Size;
 import org.apache.commons.lang3.StringUtils;
 import org.bytedeco.ffmpeg.avcodec.AVCodec;
 import org.bytedeco.ffmpeg.avcodec.AVCodecContext;
@@ -1189,65 +1190,85 @@ public class MainForm extends JFrame {
     }
 
     private ActualTimeControlCallBack actualTimeControlCallBack = new ActualTimeControlCallBack() {
-        @Override
-        public void onMouseMove(MouseEvent mouseEvent, MultiFunctionLabel multiFunctionLabel, boolean isPressing) {
-            Point actualClickPoint = getActualClickPoint(mouseEvent.getPoint(), true);
-            if (actualClickPoint == null) {
-                return;
-            }
-            if (injectMouseEvent) {
-                if (canUseCompleteMouse) {
-                    if (isPressing) {
-                        if ((mouseEvent.getModifiersEx() & MouseEvent.BUTTON1_DOWN_MASK) != 0) {
-                            hosRemoteDevice.onMouseMove(HosRemoteDevice.MOUSE_LEFT, actualClickPoint.x, actualClickPoint.y);
-                        } else if ((mouseEvent.getModifiersEx() & MouseEvent.BUTTON2_DOWN_MASK) != 0) {
-                            hosRemoteDevice.onMouseMove(HosRemoteDevice.MOUSE_MIDDLE, actualClickPoint.x, actualClickPoint.y);
-                        } else if ((mouseEvent.getModifiersEx() & MouseEvent.BUTTON3_DOWN_MASK) != 0) {
-                            hosRemoteDevice.onMouseMove(HosRemoteDevice.MOUSE_RIGHT, actualClickPoint.x, actualClickPoint.y);
-                        }
-                    } else {
-                        hosRemoteDevice.onMouseMove(null, actualClickPoint.x, actualClickPoint.y);
-                    }
-                }
-            } else {
-                hosRemoteDevice.onTouchMove(actualClickPoint.x, actualClickPoint.y);
-            }
-        }
+        private static final String BACK_KEY = "uinput -K -d 2 -u 2";
+        private boolean pointerDown;
 
         @Override
-        public void onMouseUp(MouseEvent mouseEvent, MultiFunctionLabel multiFunctionLabel) {
-            Point actualClickPoint = getActualClickPoint(mouseEvent.getPoint(), true);
-            if (actualClickPoint == null) {
-                return;
-            }
-            if (injectMouseEvent) {
-                String mouseButton = getMouseButton(mouseEvent);
-                if (canUseCompleteMouse) {
-                    hosRemoteDevice.onMouseUp(mouseButton, actualClickPoint.x, actualClickPoint.y);
-                } else if (mouseButton.equals(HosRemoteDevice.MOUSE_LEFT)) {
-                    hosRemoteDevice.executeShellCommand(String.format("uinput -M -m %s %s -c 0", actualClickPoint.x, actualClickPoint.y), 5);
-                } else if (mouseButton.equals(HosRemoteDevice.MOUSE_RIGHT)) {
-                    hosRemoteDevice.executeShellCommand(String.format("uinput -M -m %s %s -c 1", actualClickPoint.x, actualClickPoint.y), 5);
-                }
-            } else {
-                hosRemoteDevice.onTouchUp(actualClickPoint.x, actualClickPoint.y);
-            }
-        }
-
-        @Override
-        public void onMouseDown(MouseEvent mouseEvent, MultiFunctionLabel multiFunctionLabel) {
+        public void onMouseDown(MouseEvent mouseEvent, MultiFunctionLabel label) {
             Point actualClickPoint = getActualClickPoint(mouseEvent.getPoint(), true);
             if (actualClickPoint == null) {
                 return;
             }
             lastPressPoint = actualClickPoint;
-            if (injectMouseEvent) {
-                String mouseButton = getMouseButton(mouseEvent);
-                if (canUseCompleteMouse) {
-                    hosRemoteDevice.onMouseDown(mouseButton, actualClickPoint.x, actualClickPoint.y);
-                }
-            } else {
+            String mouseButton = getMouseButton(mouseEvent);
+            if (HosRemoteDevice.MOUSE_RIGHT.equals(mouseButton)) {
+                return;
+            }
+            if (hosRemoteDevice == null) {
+                return;
+            }
+            pointerDown = true;
+            if (!injectMouseEvent) {
                 hosRemoteDevice.onTouchDown(actualClickPoint.x, actualClickPoint.y);
+                return;
+            }
+            if (canUseCompleteMouse) {
+                hosRemoteDevice.onMouseDown(mouseButton, actualClickPoint.x, actualClickPoint.y);
+            }
+        }
+
+        @Override
+        public void onMouseUp(MouseEvent mouseEvent, MultiFunctionLabel label) {
+            Point actualClickPoint = getActualClickPoint(mouseEvent.getPoint(), true);
+            if (actualClickPoint == null) {
+                return;
+            }
+            if (hosRemoteDevice == null) {
+                return;
+            }
+            String mouseButton = getMouseButton(mouseEvent);
+            boolean wasDown = pointerDown;
+            pointerDown = false;
+            if (HosRemoteDevice.MOUSE_RIGHT.equals(mouseButton)) {
+                hosRemoteDevice.executeShellCommand(BACK_KEY, 3);
+                return;
+            }
+            if (!injectMouseEvent) {
+                if (wasDown) {
+                    hosRemoteDevice.onTouchUp(actualClickPoint.x, actualClickPoint.y);
+                }
+                return;
+            }
+            if (canUseCompleteMouse) {
+                hosRemoteDevice.onMouseUp(mouseButton, actualClickPoint.x, actualClickPoint.y);
+            } else if (wasDown && HosRemoteDevice.MOUSE_LEFT.equals(mouseButton)) {
+                hosRemoteDevice.executeShellCommand(String.format("uinput -M -m %s %s -c 0", actualClickPoint.x, actualClickPoint.y), 5);
+            }
+        }
+
+        @Override
+        public void onMouseMove(MouseEvent mouseEvent, MultiFunctionLabel label, boolean dragging) {
+            Point actualClickPoint = getActualClickPoint(mouseEvent.getPoint(), true);
+            if (actualClickPoint == null) {
+                return;
+            }
+            if (hosRemoteDevice == null) {
+                return;
+            }
+            if (!injectMouseEvent) {
+                if (pointerDown) {
+                    hosRemoteDevice.onTouchMove(actualClickPoint.x, actualClickPoint.y);
+                }
+                return;
+            }
+            if (!canUseCompleteMouse || !dragging) {
+                return;
+            }
+            int mods = mouseEvent.getModifiersEx();
+            if ((mods & InputEvent.BUTTON1_DOWN_MASK) != 0) {
+                hosRemoteDevice.onMouseMove(HosRemoteDevice.MOUSE_LEFT, actualClickPoint.x, actualClickPoint.y);
+            } else if ((mods & InputEvent.BUTTON2_DOWN_MASK) != 0) {
+                hosRemoteDevice.onMouseMove(HosRemoteDevice.MOUSE_MIDDLE, actualClickPoint.x, actualClickPoint.y);
             }
         }
     };
@@ -2658,30 +2679,166 @@ public class MainForm extends JFrame {
     }
 
     private final MouseWheelCallBack mouseWheelCallBack = new MouseWheelCallBack() {
+        private static final double PX_PER_UNIT = 150.0D;
+        private static final double TRIGGER = 320.0D;
+        private static final long SETTLE_MS = 70L;
+        private static final int MARGIN = 130;
+        private static final int MAX_SWIPE = 900;
+        private static final int MIN_SWIPE = 40;
+        private static final int STEPS = 12;
+        private static final int PACE_MS = 22;
+
+        private final Object lock = new Object();
+        private int seq;
+        private int seen;
+        private MultiFunctionLabel watched;
+        private Thread worker;
+        private double pending;
+        private long lastAt;
+        private int cx;
+        private int cy;
+        private int screenW = 1320;
+        private int screenH = 2232;
+        private boolean sizeKnown;
+
         @Override
         public void onMouseWheelChange(Point wheelPoint, boolean isMoueUp) {
-            if (hosRemoteDevice == null || !multiFunctionLabel.isScreenCapturingMode()) {
+            seq++;
+            if (multiFunctionLabel == null || multiFunctionLabel == watched) {
                 return;
             }
-            Point actualClickPoint = getActualClickPoint(wheelPoint, true);
-            if (actualClickPoint == null) {
+            watched = multiFunctionLabel;
+            seen = seq;
+            multiFunctionLabel.addMouseWheelListener(new Wheel());
+        }
+
+        final class Wheel implements MouseWheelListener {
+            @Override
+            public void mouseWheelMoved(MouseWheelEvent event) {
+                if (seq == seen) {
+                    return;
+                }
+                seen = seq;
+                double units = event.getPreciseWheelRotation();
+                if (units == 0.0D) {
+                    units = event.getWheelRotation();
+                }
+                if (units == 0.0D) {
+                    return;
+                }
+                Point p = getActualClickPoint(event.getPoint(), true);
+                if (p == null) {
+                    return;
+                }
+                synchronized (lock) {
+                    cx = p.x;
+                    cy = p.y;
+                    double delta = units * PX_PER_UNIT;
+                    if (pending != 0.0D && (pending > 0.0D) != (delta > 0.0D)) {
+                        pending = 0.0D;
+                    }
+                    pending += delta;
+                    lastAt = System.currentTimeMillis();
+                    if (worker == null) {
+                        worker = new Thread(new Pump(), "hos-wheel-swipe");
+                        worker.setDaemon(true);
+                        worker.start();
+                    }
+                    lock.notifyAll();
+                }
+            }
+        }
+
+        final class Pump implements Runnable {
+            @Override
+            public void run() {
+                while (true) {
+                    double amount;
+                    int x;
+                    int y;
+                    synchronized (lock) {
+                        while (pending == 0.0D) {
+                            try {
+                                lock.wait();
+                            } catch (InterruptedException e) {
+                                return;
+                            }
+                        }
+                        long quiet = System.currentTimeMillis() - lastAt;
+                        if (quiet < SETTLE_MS && Math.abs(pending) < TRIGGER) {
+                            try {
+                                lock.wait(SETTLE_MS - quiet);
+                            } catch (InterruptedException e) {
+                                return;
+                            }
+                            continue;
+                        }
+                        amount = pending;
+                        pending = 0.0D;
+                        x = cx;
+                        y = cy;
+                    }
+                    swipe(x, y, amount);
+                }
+            }
+        }
+
+        private void swipe(int x, int y, double amount) {
+            HosRemoteDevice dev = hosRemoteDevice;
+            if (dev == null) {
                 return;
             }
-            if (isMoueUp) {
-                if (canUseCompleteMouse) {
-                    hosRemoteDevice.onMouseWheelUp(actualClickPoint.x, actualClickPoint.y);
-                    hosRemoteDevice.onMouseWheelStop(actualClickPoint.x, actualClickPoint.y);
-                } else {
-                    hosRemoteDevice.executeShellCommand(String.format("uinput -M -m %s %s -s -500", actualClickPoint.x, actualClickPoint.y), 5);
-                }
-            } else {
-                if (canUseCompleteMouse) {
-                    hosRemoteDevice.onMouseWheelDown(actualClickPoint.x, actualClickPoint.y);
-                    hosRemoteDevice.onMouseWheelStop(actualClickPoint.x, actualClickPoint.y);
-                } else {
-                    hosRemoteDevice.executeShellCommand(String.format("uinput -M -m %s %s -s 500", actualClickPoint.x, actualClickPoint.y), 5);
-                }
+            ensureSize(dev);
+            int top = MARGIN;
+            int bottom = Math.max(top + MIN_SWIPE, screenH - MARGIN);
+            int sx = clamp(x, MARGIN, Math.max(MARGIN, screenW - MARGIN));
+            int sy = clamp(y, top, bottom);
+            int ey = clamp((int) Math.round(sy - amount), top, bottom);
+            int dist = ey - sy;
+            if (Math.abs(dist) < MIN_SWIPE) {
+                return;
             }
+            if (Math.abs(dist) > MAX_SWIPE) {
+                ey = sy + (dist > 0 ? MAX_SWIPE : -MAX_SWIPE);
+            }
+            try {
+                dev.onTouchDown(sx, sy);
+                for (int i = 1; i < STEPS; i++) {
+                    sleepStep();
+                    dev.onTouchMove(sx, sy + (ey - sy) * i / STEPS);
+                }
+                sleepStep();
+                dev.onTouchUp(sx, ey);
+            } catch (Throwable ignored) {
+            }
+        }
+
+        private void ensureSize(HosRemoteDevice dev) {
+            if (sizeKnown) {
+                return;
+            }
+            try {
+                Size s = dev.getScreenSize(false);
+                if (s != null && s.width > 0 && s.height > 0) {
+                    screenW = s.width;
+                    screenH = s.height;
+                    sizeKnown = true;
+                }
+            } catch (Throwable ignored) {
+                sizeKnown = true;
+            }
+        }
+
+        private void sleepStep() {
+            try {
+                Thread.sleep(PACE_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        private int clamp(int v, int lo, int hi) {
+            return v < lo ? lo : (v > hi ? hi : v);
         }
     };
 
