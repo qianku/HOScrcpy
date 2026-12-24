@@ -107,6 +107,7 @@ public class MainForm extends JFrame {
     private JLabel lblCount;
     private JScrollPane widgetContentScrollPanel;
     private JPanel attributePanel;
+    private int attributeLabelWidth = 105;
     private JButton btnRefreshLayout;
     private JSplitPane splitPanel;
     private JSplitPane layoutSplitPanel;
@@ -333,9 +334,11 @@ public class MainForm extends JFrame {
         gbc27.weighty = 0.0;
         grid24.add(grid25, gbc27);
         JPanel grid28 = new JPanel();
-        grid28.setLayout(new GridLayout(1, 6, -1, -1));
+        grid28.setLayout(new FlowLayout(FlowLayout.LEFT, 4, 2));
         btnExpandAll = new JButton();
         btnExpandAll.setFocusPainted(false);
+        btnExpandAll.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        btnExpandAll.setMargin(new Insets(2, 6, 2, 6));
         btnExpandAll.setText("展开全部");
         GridBagConstraints gbc29 = new GridBagConstraints();
         gbc29.gridx = 0;
@@ -348,19 +351,8 @@ public class MainForm extends JFrame {
         gbc29.weightx = 0.0;
         gbc29.weighty = 0.0;
         grid28.add(btnExpandAll, gbc29);
-        JPanel hspacer30 = new JPanel();
-        GridBagConstraints gbc31 = new GridBagConstraints();
-        gbc31.gridx = 1;
-        gbc31.gridy = 0;
-        gbc31.gridwidth = 1;
-        gbc31.gridheight = 1;
-        gbc31.fill = GridBagConstraints.HORIZONTAL;
-        gbc31.anchor = GridBagConstraints.CENTER;
-        gbc31.insets = new Insets(0, 0, 0, 0);
-        gbc31.weightx = 0.0;
-        gbc31.weighty = 0.0;
-        grid28.add(hspacer30, gbc31);
         cmbFuzzyMatch = new JCheckBox();
+        cmbFuzzyMatch.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
         cmbFuzzyMatch.setText("模糊匹配");
         GridBagConstraints gbc32 = new GridBagConstraints();
         gbc32.gridx = 2;
@@ -375,6 +367,8 @@ public class MainForm extends JFrame {
         grid28.add(cmbFuzzyMatch, gbc32);
         btnPrevious = new JButton();
         btnPrevious.setFocusPainted(false);
+        btnPrevious.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        btnPrevious.setMargin(new Insets(2, 6, 2, 6));
         btnPrevious.setText("上一个");
         GridBagConstraints gbc33 = new GridBagConstraints();
         gbc33.gridx = 3;
@@ -389,6 +383,8 @@ public class MainForm extends JFrame {
         grid28.add(btnPrevious, gbc33);
         btnNext = new JButton();
         btnNext.setFocusPainted(false);
+        btnNext.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        btnNext.setMargin(new Insets(2, 6, 2, 6));
         btnNext.setText("下一个");
         GridBagConstraints gbc34 = new GridBagConstraints();
         gbc34.gridx = 4;
@@ -402,6 +398,7 @@ public class MainForm extends JFrame {
         gbc34.weighty = 0.0;
         grid28.add(btnNext, gbc34);
         lblCount = new JLabel();
+        lblCount.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
         lblCount.setText("0/0");
         GridBagConstraints gbc35 = new GridBagConstraints();
         gbc35.gridx = 5;
@@ -1546,7 +1543,7 @@ public class MainForm extends JFrame {
             splitPanel.setEnabled(false);
             splitPanel.setDividerLocation(splitPanel.getWidth() - RIGHT_BAR_SIZE);
             splitPanel.setEnabled(true);
-            layoutSplitPanel.setDividerLocation((int) (frameSize.getHeight() / 2));
+            layoutSplitPanel.setDividerLocation((int) ((RIGHT_BAR_SIZE - layoutSplitPanel.getDividerSize()) * 0.5));
         }
 
     }
@@ -1590,6 +1587,23 @@ public class MainForm extends JFrame {
             jsonStructure.getAttributes().put("position", String.format("[%s,%s]", position == null ? "" : position.x, position == null ? "" : position.y));
         }
         int i = 0;
+        java.util.List<String> allNames = new java.util.ArrayList<>();
+        for (Map.Entry<String, String> entry : FIX_ATTRIBUTE_MAP.entrySet()) {
+            allNames.add(I18n.get(entry.getValue()));
+        }
+        if (jsonStructure != null) {
+            for (Map.Entry<String, Object> entry : jsonStructure.getAttributes().entrySet()) {
+                if (!FIX_ATTRIBUTE_MAP.containsKey(entry.getKey())) {
+                    allNames.add(entry.getKey());
+                }
+            }
+        }
+        attributeLabelWidth = 105;
+        JLabel probe = new JLabel();
+        FontMetrics labelFm = probe.getFontMetrics(probe.getFont());
+        for (String n : allNames) {
+            attributeLabelWidth = Math.max(attributeLabelWidth, labelFm.stringWidth(n) + 14);
+        }
         attributePanel.removeAll();
         for (Map.Entry<String, String> entry : FIX_ATTRIBUTE_MAP.entrySet()) {
             addChildrenWidgetPanel(I18n.get(entry.getValue()), jsonStructure == null ? "" : (String) jsonStructure.getAttributes().get(entry.getKey()), i);
@@ -1675,12 +1689,14 @@ public class MainForm extends JFrame {
         GridBagLayout layout = new GridBagLayout();
         JPanel jPanel = new JPanel(layout);
         JLabel attributeName = new JLabel(name);
-        attributeName.setPreferredSize(new Dimension(105, 17));
+        attributeName.setPreferredSize(new Dimension(attributeLabelWidth, 17));
+        attributeName.setToolTipText(name);
         JTextField attributeValue = new JTextField();
         attributeValue.setEditable(false);
         attributeValue.setText(value);
         attributeValue.setHorizontalAlignment(JTextField.LEFT);
-        attributeValue.setPreferredSize(new Dimension(49, 28));
+        attributeValue.setToolTipText(value);
+        attributeValue.setPreferredSize(new Dimension(120, 28));
         innerGridBagConstraints.weightx = 0.2;
         innerGridBagConstraints.weighty = 1;
         innerGridBagConstraints.gridx = 0;
@@ -1692,7 +1708,7 @@ public class MainForm extends JFrame {
         innerGridBagConstraints.gridy = 0;
         jPanel.add(attributeValue, innerGridBagConstraints);
         jPanel.setBorder(BorderFactory.createEtchedBorder());
-        jPanel.setPreferredSize(new Dimension(144, 40));
+        jPanel.setPreferredSize(new Dimension(attributeLabelWidth + 130, 40));
         gridBagConstraints.weightx = 1;
         jPanel.setBorder(BorderFactory.createEmptyBorder());
         attributePanel.add(jPanel, gridBagConstraints);

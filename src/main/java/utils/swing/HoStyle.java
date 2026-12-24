@@ -211,109 +211,161 @@ public class HoStyle {
                 fg = ICON_NORMAL;
             }
             g.setColor(fg);
-            g.setStroke(new BasicStroke(1.7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g.translate(x, y);
-            drawGlyph(g, kind, c);
+            drawGlyph(g, kind, c, fg);
             g.dispose();
         }
 
-        private void drawGlyph(Graphics2D g, String kind, Component c) {
+        private static Color dim(Color c) {
+            return new Color(c.getRed(), c.getGreen(), c.getBlue(), 110);
+        }
+
+        private void drawGlyph(Graphics2D g, String kind, Component c, Color fg) {
             switch (kind) {
                 case "pin":
                     Graphics2D gp = (Graphics2D) g.create();
                     gp.rotate(Math.toRadians(45), 15, 15);
-                    line(gp, 10, 6, 20, 6);
-                    line(gp, 11, 6, 11, 13);
-                    line(gp, 19, 6, 19, 13);
-                    line(gp, 7, 13, 23, 13);
-                    line(gp, 15, 13, 15, 25);
+                    gp.setColor(dim(fg));
+                    gp.fillRect(7, 12, 16, 2);
+                    gp.setColor(fg);
+                    gp.fillRoundRect(10, 5, 10, 8, 3, 3);
+                    line(gp, 15, 13, 15, 24);
                     gp.dispose();
                     break;
                 case "fullscreen":
-                    bracket(g, 5, 5, 1, 1, 6);
-                    bracket(g, 25, 5, -1, 1, 6);
-                    bracket(g, 25, 25, -1, -1, 6);
-                    bracket(g, 5, 25, 1, -1, 6);
+                    bracket(g, 5, 5, 1, 1, 7);
+                    bracket(g, 25, 5, -1, 1, 7);
+                    bracket(g, 25, 25, -1, -1, 7);
+                    bracket(g, 5, 25, 1, -1, 7);
+                    g.setColor(dim(fg));
+                    g.fillRect(13, 13, 4, 4);
                     break;
                 case "fit":
-                    bracket(g, 8, 8, 1, 1, 4.5f);
-                    bracket(g, 22, 8, -1, 1, 4.5f);
-                    bracket(g, 22, 22, -1, -1, 4.5f);
-                    bracket(g, 8, 22, 1, -1, 4.5f);
-                    g.fillOval(14, 14, 2, 2);
+                    bracket(g, 8, 8, 1, 1, 5);
+                    bracket(g, 22, 8, -1, 1, 5);
+                    bracket(g, 22, 22, -1, -1, 5);
+                    bracket(g, 8, 22, 1, -1, 5);
+                    g.fill(new java.awt.geom.Ellipse2D.Float(13.5f, 13.5f, 3, 3));
                     break;
                 case "collapse": {
                     boolean collapsed = c instanceof JComponent && Boolean.TRUE.equals(((JComponent) c).getClientProperty("collapsed"));
                     if (collapsed) {
-                        poly(g, 15, 9, 20.5f, 15, 15, 21);
-                        poly(g, 8, 9, 13.5f, 15, 8, 21);
+                        chevron(g, 11.5f, 15, 1);
+                        chevron(g, 18, 15, 1);
                     } else {
-                        poly(g, 15, 9, 9.5f, 15, 15, 21);
-                        poly(g, 22, 9, 16.5f, 15, 22, 21);
+                        chevron(g, 18.5f, 15, -1);
+                        chevron(g, 12, 15, -1);
                     }
                     break;
                 }
                 case "mouse":
-                    g.drawRoundRect(10, 5, 10, 20, 5, 5);
-                    line(g, 15, 8, 15, 12);
+                    g.drawRoundRect(10, 5, 10, 20, 6, 6);
+                    g.fillRoundRect(14, 8, 2, 5, 2, 2);
                     break;
                 case "camera":
-                    g.drawRoundRect(4, 10, 22, 15, 3, 3);
+                    g.drawRoundRect(4, 10, 22, 15, 4, 4);
                     poly(g, 10, 10, 11.8f, 7, 18.2f, 7, 20, 10);
                     g.drawOval(11, 13, 8, 8);
+                    g.fill(new java.awt.geom.Ellipse2D.Float(13.5f, 15.5f, 3, 3));
                     break;
                 case "crop":
+                    g.setStroke(new BasicStroke(2.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
+                    g.setColor(dim(fg));
                     poly(g, 8, 4, 8, 22, 26, 22);
+                    g.setColor(fg);
                     poly(g, 4, 8, 22, 8, 22, 26);
                     break;
                 case "layers":
-                    polyClosed(g, 15, 5, 25, 10.5f, 15, 16, 5, 10.5f);
+                    g.setColor(dim(fg));
                     poly(g, 5, 14.5f, 15, 20, 25, 14.5f);
                     poly(g, 5, 18.5f, 15, 24, 25, 18.5f);
+                    g.setColor(fg);
+                    Path2D.Float top = new Path2D.Float();
+                    top.moveTo(15, 5);
+                    top.lineTo(25, 10.5f);
+                    top.lineTo(15, 16);
+                    top.lineTo(5, 10.5f);
+                    top.closePath();
+                    g.fill(top);
                     break;
                 case "refresh":
-                    g.draw(new Arc2D.Float(6, 6, 18, 18, 40, 290, Arc2D.OPEN));
-                    poly(g, 18.5f, 6.5f, 24, 6.2f, 23.2f, 11.8f);
+                    g.draw(new Arc2D.Float(6, 6, 18, 18, 40, 285, Arc2D.OPEN));
+                    Path2D.Float head = new Path2D.Float();
+                    head.moveTo(19.5f, 4);
+                    head.lineTo(25.5f, 6.5f);
+                    head.lineTo(21.5f, 12);
+                    head.closePath();
+                    g.fill(head);
                     break;
                 case "sun":
                 case "dim": {
-                    g.drawOval(10, 10, 10, 10);
                     if ("dim".equals(kind)) {
+                        g.setColor(dim(fg));
+                        g.fillOval(10, 10, 10, 10);
+                        g.setColor(fg);
                         g.fill(new Arc2D.Float(10, 10, 10, 10, 90, 180, Arc2D.PIE));
+                    } else {
+                        g.fillOval(11, 11, 8, 8);
                     }
                     for (int i = 0; i < 8; i++) {
                         double a = Math.toRadians(i * 45);
-                        line(g, (float) (15 + 7.6 * Math.cos(a)), (float) (15 + 7.6 * Math.sin(a)),
-                                (float) (15 + 10 * Math.cos(a)), (float) (15 + 10 * Math.sin(a)));
+                        line(g, (float) (15 + 7.8 * Math.cos(a)), (float) (15 + 7.8 * Math.sin(a)),
+                                (float) (15 + 10.5 * Math.cos(a)), (float) (15 + 10.5 * Math.sin(a)));
                     }
                     break;
                 }
                 case "volUp":
                 case "volDown":
-                    polyClosed(g, 5, 11.5f, 9.5f, 11.5f, 15, 6.5f, 15, 23.5f, 9.5f, 18.5f, 5, 18.5f);
-                    g.draw(new Arc2D.Float(15, 10, 6, 10, -50, 100, Arc2D.OPEN));
+                    Path2D.Float horn = new Path2D.Float();
+                    horn.moveTo(5, 11.5f);
+                    horn.lineTo(9.5f, 11.5f);
+                    horn.lineTo(15, 6.5f);
+                    horn.lineTo(15, 23.5f);
+                    horn.lineTo(9.5f, 18.5f);
+                    horn.lineTo(5, 18.5f);
+                    horn.closePath();
+                    g.fill(horn);
+                    g.draw(new Arc2D.Float(17, 10.5f, 5, 9, -45, 90, Arc2D.OPEN));
                     if ("volUp".equals(kind)) {
-                        g.draw(new Arc2D.Float(15, 6.5f, 10, 17, -50, 100, Arc2D.OPEN));
+                        g.setColor(dim(fg));
+                        g.draw(new Arc2D.Float(19.5f, 6.5f, 9, 17, -45, 90, Arc2D.OPEN));
+                        g.setColor(fg);
                     }
                     break;
                 case "back":
-                    g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                    poly(g, 17, 7, 9.5f, 15, 17, 23);
+                    chevron(g, 16.5f, 15, -1);
                     break;
                 case "home":
                     g.drawOval(7, 7, 16, 16);
+                    g.fill(new java.awt.geom.Ellipse2D.Float(13.5f, 13.5f, 3, 3));
                     break;
                 case "recent":
-                    g.drawRoundRect(8, 8, 14, 14, 3, 3);
+                    g.drawRoundRect(8, 8, 14, 14, 4, 4);
+                    g.setColor(dim(fg));
+                    g.fillRoundRect(12, 12, 6, 6, 2, 2);
                     break;
                 case "power":
                     g.draw(new Arc2D.Float(6, 7, 18, 18, 135, 270, Arc2D.OPEN));
-                    g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                    g.setStroke(new BasicStroke(2.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                     line(g, 15, 4, 15, 13);
                     break;
                 default:
                     break;
             }
+        }
+
+        /** 实心 V 形箭头：dir=1 朝右，dir=-1 朝左 */
+        private static void chevron(Graphics2D g, float x, float y, int dir) {
+            Path2D.Float p = new Path2D.Float();
+            p.moveTo(x, y - 6);
+            p.lineTo(x + dir * 5.5f, y);
+            p.lineTo(x, y + 6);
+            p.lineTo(x + dir * 1.8f, y + 6);
+            p.lineTo(x + dir * 7.3f, y);
+            p.lineTo(x + dir * 1.8f, y - 6);
+            p.closePath();
+            g.fill(p);
         }
 
         private static void line(Graphics2D g, float x1, float y1, float x2, float y2) {
@@ -333,16 +385,6 @@ public class HoStyle {
             for (int i = 2; i < coords.length; i += 2) {
                 p.lineTo(coords[i], coords[i + 1]);
             }
-            g.draw(p);
-        }
-
-        private static void polyClosed(Graphics2D g, float... coords) {
-            Path2D.Float p = new Path2D.Float();
-            p.moveTo(coords[0], coords[1]);
-            for (int i = 2; i < coords.length; i += 2) {
-                p.lineTo(coords[i], coords[i + 1]);
-            }
-            p.closePath();
             g.draw(p);
         }
     }
