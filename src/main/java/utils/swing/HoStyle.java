@@ -51,9 +51,24 @@ public class HoStyle {
         Dimension d = new Dimension(20, 1);
         sep.setPreferredSize(d);
         sep.setMinimumSize(d);
+        // BoxLayout 按最大尺寸定宽，不设上限会被拉成整栏宽
         sep.setMaximumSize(d);
         sep.setAlignmentX(Component.CENTER_ALIGNMENT);
         return sep;
+    }
+
+    /** BoxLayout 纵向间隔：必须锁定最大尺寸，否则会被拉伸占满剩余高度 */
+    public static Component vstrut(int h) {
+        Box.Filler f = new Box.Filler(new Dimension(0, h), new Dimension(0, h), new Dimension(0, h));
+        f.setAlignmentX(Component.CENTER_ALIGNMENT);
+        return f;
+    }
+
+    /** BoxLayout 横向间隔：同上，锁定宽高 */
+    public static Component hstrut(int w) {
+        Box.Filler f = new Box.Filler(new Dimension(w, 0), new Dimension(w, 0), new Dimension(w, 0));
+        f.setAlignmentX(Component.CENTER_ALIGNMENT);
+        return f;
     }
 
     public static class ActionButton extends JButton {

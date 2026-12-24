@@ -202,6 +202,7 @@ public class MainForm extends JFrame {
         cmbSn.setPreferredSize(new Dimension(190, 26));
         btnRefreshDevice = new JButton();
         HoStyle.styleIconButton(btnRefreshDevice, "refresh");
+        btnRefreshDevice.setPreferredSize(new Dimension(28, 28));
         btnRefreshDevice.setToolTipText(I18n.get("btn.refreshDevice"));
         deviceSelectPanel.add(cmbSn);
         deviceSelectPanel.add(btnRefreshDevice);
@@ -216,7 +217,7 @@ public class MainForm extends JFrame {
         topLeftStack.add(deviceSelectPanel, "idle");
         topLeftStack.add(lblHeaderDevice, "casting");
 
-        JPanel topLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        JPanel topLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         topLeft.setOpaque(false);
         topLeft.add(btnMenu);
         topLeft.add(topLeftStack);
@@ -225,14 +226,14 @@ public class MainForm extends JFrame {
         btnPin = new JToggleButton();
         HoStyle.styleIconButton(btnPin, "pin");
         btnPin.setToolTipText(I18n.get("tip.pinTop"));
-        btnPin.setPreferredSize(new Dimension(32, 28));
-        btnPin.setMaximumSize(new Dimension(32, 28));
+        btnPin.setPreferredSize(new Dimension(30, 28));
+        btnPin.setMaximumSize(new Dimension(30, 28));
 
         btnFullScreen = new JButton();
         HoStyle.styleIconButton(btnFullScreen, "fullscreen");
         btnFullScreen.setToolTipText(I18n.get("tip.fullscreen"));
-        btnFullScreen.setPreferredSize(new Dimension(32, 28));
-        btnFullScreen.setMaximumSize(new Dimension(32, 28));
+        btnFullScreen.setPreferredSize(new Dimension(30, 28));
+        btnFullScreen.setMaximumSize(new Dimension(30, 28));
 
         btnEnterScreenCapture = new HoStyle.ActionButton(I18n.get("btn.enterCapture"), HoStyle.ActionButton.ADAPTIVE_CAPTURE);
         btnEnterScreenCapture.setFocusable(true);
@@ -244,11 +245,14 @@ public class MainForm extends JFrame {
         btnToggleRail.setPreferredSize(new Dimension(30, 28));
         btnToggleRail.setMaximumSize(new Dimension(30, 28));
 
-        JPanel topRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        // 组内 6px 紧凑相邻，组间 8px 显式留白：[置顶 全屏] [进入投屏] [折叠]
+        JPanel topRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         topRight.setOpaque(false);
         topRight.add(btnPin);
         topRight.add(btnFullScreen);
+        topRight.add(HoStyle.hstrut(8));
         topRight.add(btnEnterScreenCapture);
+        topRight.add(HoStyle.hstrut(8));
         topRight.add(btnToggleRail);
         topBar.add(topRight, BorderLayout.EAST);
 
@@ -2404,44 +2408,49 @@ public class MainForm extends JFrame {
         fpsBadge = new HoStyle.FpsBadge();
         fpsBadge.setToolTipText(I18n.get("tip.fps"));
 
+        // 统一节奏：组内 4px，组间 8px + 分隔线 + 8px，按功能分组
         controlPanel.add(fpsBadge);
-        controlPanel.add(Box.createVerticalStrut(8));
+        controlPanel.add(HoStyle.vstrut(8));
+        controlPanel.add(HoStyle.divider());
+        controlPanel.add(HoStyle.vstrut(8));
         controlPanel.add(btnMouseEvent);
-        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(HoStyle.vstrut(4));
         controlPanel.add(btnFullScreenshot);
-        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(HoStyle.vstrut(4));
         controlPanel.add(btnRegionScreenshot);
-        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(HoStyle.vstrut(4));
         controlPanel.add(btnRecord);
-        controlPanel.add(Box.createVerticalStrut(5));
+        controlPanel.add(HoStyle.vstrut(8));
         controlPanel.add(HoStyle.divider());
-        controlPanel.add(Box.createVerticalStrut(5));
+        controlPanel.add(HoStyle.vstrut(8));
         controlPanel.add(btnSeeWidget);
-        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(HoStyle.vstrut(4));
         controlPanel.add(btnRefreshLayout);
-        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(HoStyle.vstrut(4));
         controlPanel.add(btnFitRail);
-        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(HoStyle.vstrut(8));
+        controlPanel.add(HoStyle.divider());
+        controlPanel.add(HoStyle.vstrut(8));
         controlPanel.add(btnKeepAwakeRail);
-        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(HoStyle.vstrut(4));
         controlPanel.add(btnDimRail);
-        controlPanel.add(Box.createVerticalStrut(5));
+        controlPanel.add(HoStyle.vstrut(8));
         controlPanel.add(HoStyle.divider());
-        controlPanel.add(Box.createVerticalStrut(5));
+        controlPanel.add(HoStyle.vstrut(8));
         controlPanel.add(btnVolumeUp);
-        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(HoStyle.vstrut(4));
         controlPanel.add(btnVolumeDown);
-        controlPanel.add(Box.createVerticalStrut(5));
+        controlPanel.add(HoStyle.vstrut(8));
         controlPanel.add(HoStyle.divider());
-        controlPanel.add(Box.createVerticalStrut(5));
+        controlPanel.add(HoStyle.vstrut(8));
         controlPanel.add(btnBack);
-        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(HoStyle.vstrut(4));
         controlPanel.add(btnHomeRail);
-        controlPanel.add(Box.createVerticalStrut(3));
+        controlPanel.add(HoStyle.vstrut(4));
         controlPanel.add(btnRecentRail);
-        controlPanel.add(Box.createVerticalStrut(5));
+        controlPanel.add(HoStyle.vstrut(8));
         controlPanel.add(HoStyle.divider());
-        controlPanel.add(Box.createVerticalStrut(5));
+        controlPanel.add(HoStyle.vstrut(8));
         controlPanel.add(btnPower);
         controlPanel.add(Box.createVerticalGlue());
     }
