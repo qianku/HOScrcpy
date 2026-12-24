@@ -29,6 +29,25 @@ public class HoStyle {
         stylePlainBase(b);
     }
 
+    /** 图标+文字横排按钮（矢量图标），用于顶栏与右侧工具栏 */
+    public static void styleLabeledIconButton(AbstractButton b, String kind, String text, int w, int h) {
+        b.setIcon(new HoIcon(kind));
+        styleLabeledButton(b, text, w, h);
+    }
+
+    /** 图标+文字横排按钮（保留调用方已设置的图标） */
+    public static void styleLabeledButton(AbstractButton b, String text, int w, int h) {
+        stylePlainBase(b);
+        b.setText(text);
+        b.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        b.setHorizontalTextPosition(SwingConstants.RIGHT);
+        b.setIconTextGap(5);
+        Dimension d = new Dimension(w, h);
+        b.setPreferredSize(d);
+        b.setMinimumSize(d);
+        b.setMaximumSize(d);
+    }
+
     public static void stylePlainBase(AbstractButton b) {
         b.setContentAreaFilled(false);
         b.setBorderPainted(false);

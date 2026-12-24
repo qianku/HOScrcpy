@@ -10,13 +10,13 @@ public class Main {
     public static void main(String[] args) {
         FlatIntelliJLaf.install();
         Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-        int x = (screenSize.width - 520) / 2;
-        int y = (screenSize.height - 680) / 2;
+        int x = (screenSize.width - 640) / 2;
+        int y = (screenSize.height - 720) / 2;
         MainForm mainForm = new MainForm();
         applyIcon(mainForm);
         mainForm.setLocation(x, y);
-        mainForm.setSize(new Dimension(520, 680));
-        mainForm.setMinimumSize(new Dimension(400, 660));
+        mainForm.setSize(new Dimension(640, 720));
+        mainForm.setMinimumSize(new Dimension(520, 700));
         mainForm.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         mainForm.getContentPane().setFocusCycleRoot(true);
         mainForm.setVisible(true);

@@ -189,11 +189,11 @@ public class MainForm extends JFrame {
         topBar.setBackground(HoStyle.BAR_BG);
         topBar.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 0, 1, 0, HoStyle.BAR_BORDER),
-                BorderFactory.createEmptyBorder(4, 8, 4, 6)));
+                BorderFactory.createEmptyBorder(4, 4, 4, 6)));
         topBar.setPreferredSize(new Dimension(0, 38));
 
         btnMenu = new HoStyle.ActionButton(I18n.get("menu"), HoStyle.ActionButton.PLAIN);
-        btnMenu.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
+        btnMenu.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 8));
 
         deviceSelectPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         deviceSelectPanel.setOpaque(false);
@@ -201,8 +201,7 @@ public class MainForm extends JFrame {
         cmbSn.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
         cmbSn.setPreferredSize(new Dimension(190, 26));
         btnRefreshDevice = new JButton();
-        HoStyle.styleIconButton(btnRefreshDevice, "refresh");
-        btnRefreshDevice.setPreferredSize(new Dimension(28, 28));
+        HoStyle.styleLabeledIconButton(btnRefreshDevice, "refresh", I18n.get("lbl.refresh"), 64, 28);
         btnRefreshDevice.setToolTipText(I18n.get("btn.refreshDevice"));
         deviceSelectPanel.add(cmbSn);
         deviceSelectPanel.add(btnRefreshDevice);
@@ -217,33 +216,27 @@ public class MainForm extends JFrame {
         topLeftStack.add(deviceSelectPanel, "idle");
         topLeftStack.add(lblHeaderDevice, "casting");
 
-        JPanel topLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        JPanel topLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         topLeft.setOpaque(false);
         topLeft.add(btnMenu);
         topLeft.add(topLeftStack);
         topBar.add(topLeft, BorderLayout.WEST);
 
         btnPin = new JToggleButton();
-        HoStyle.styleIconButton(btnPin, "pin");
+        HoStyle.styleLabeledIconButton(btnPin, "pin", I18n.get("lbl.pin"), 64, 28);
         btnPin.setToolTipText(I18n.get("tip.pinTop"));
-        btnPin.setPreferredSize(new Dimension(30, 28));
-        btnPin.setMaximumSize(new Dimension(30, 28));
 
         btnFullScreen = new JButton();
-        HoStyle.styleIconButton(btnFullScreen, "fullscreen");
+        HoStyle.styleLabeledIconButton(btnFullScreen, "fullscreen", I18n.get("lbl.full"), 64, 28);
         btnFullScreen.setToolTipText(I18n.get("tip.fullscreen"));
-        btnFullScreen.setPreferredSize(new Dimension(30, 28));
-        btnFullScreen.setMaximumSize(new Dimension(30, 28));
 
         btnEnterScreenCapture = new HoStyle.ActionButton(I18n.get("btn.enterCapture"), HoStyle.ActionButton.ADAPTIVE_CAPTURE);
         btnEnterScreenCapture.setFocusable(true);
 
         btnToggleRail = new JButton();
-        HoStyle.styleIconButton(btnToggleRail, "collapse");
+        HoStyle.styleLabeledIconButton(btnToggleRail, "collapse", I18n.get("lbl.rail"), 64, 28);
         btnToggleRail.putClientProperty("collapsed", Boolean.FALSE);
         btnToggleRail.setToolTipText(I18n.get("tip.collapseRail"));
-        btnToggleRail.setPreferredSize(new Dimension(30, 28));
-        btnToggleRail.setMaximumSize(new Dimension(30, 28));
 
         // 组内 6px 紧凑相邻，组间 8px 显式留白：[置顶 全屏] [进入投屏] [折叠]
         JPanel topRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
@@ -270,7 +263,7 @@ public class MainForm extends JFrame {
         controlPanel.setLayout(new BoxLayout(controlPanel, BoxLayout.Y_AXIS));
         controlPanel.setBackground(HoStyle.BAR_BG);
         controlPanel.setBorder(BorderFactory.createEmptyBorder(8, 0, 8, 0));
-        controlPanel.setPreferredSize(new Dimension(40, 100));
+        controlPanel.setPreferredSize(new Dimension(92, 100));
 
         multiFunctionLabel.setOpaque(true);
         multiFunctionLabel.setBackground(Color.BLACK);
@@ -2346,46 +2339,46 @@ public class MainForm extends JFrame {
     private void buildSideRail() {
         controlPanel.removeAll();
 
-        HoStyle.styleIconButton(btnMouseEvent, "mouse");
+        HoStyle.styleLabeledIconButton(btnMouseEvent, "mouse", I18n.get("lbl.mouse"), 84, 30);
         btnMouseEvent.setToolTipText(I18n.get("tip.mouse"));
-        HoStyle.styleIconButton(btnFullScreenshot, "camera");
+        HoStyle.styleLabeledIconButton(btnFullScreenshot, "camera", I18n.get("lbl.screenshot"), 84, 30);
         btnFullScreenshot.setToolTipText(I18n.get("tip.fullScreenshot"));
-        HoStyle.styleIconButton(btnRegionScreenshot, "crop");
+        HoStyle.styleLabeledIconButton(btnRegionScreenshot, "crop", I18n.get("lbl.region"), 84, 30);
         btnRegionScreenshot.setToolTipText(I18n.get("tip.regionScreenshot"));
-        HoStyle.stylePlainBase(btnRecord);
+        HoStyle.styleLabeledButton(btnRecord, I18n.get("lbl.record"), 84, 30);
         btnRecord.setToolTipText(I18n.get("tip.record"));
 
-        HoStyle.styleIconButton(btnSeeWidget, "layers");
+        HoStyle.styleLabeledIconButton(btnSeeWidget, "layers", I18n.get("lbl.widget"), 84, 30);
         btnSeeWidget.setToolTipText(I18n.get("btn.seeWidget"));
-        HoStyle.styleIconButton(btnRefreshLayout, "refresh");
+        HoStyle.styleLabeledIconButton(btnRefreshLayout, "refresh", I18n.get("lbl.layoutRefresh"), 84, 30);
         btnRefreshLayout.setToolTipText(I18n.get("btn.refreshLayout"));
 
         btnFitRail = new JButton();
-        HoStyle.styleIconButton(btnFitRail, "fit");
+        HoStyle.styleLabeledIconButton(btnFitRail, "fit", I18n.get("lbl.fit"), 84, 30);
         btnFitRail.setToolTipText(I18n.get("tip.fitWindow"));
         btnFitRail.addActionListener(e -> fitWindowToVideo());
 
         btnKeepAwakeRail = new JToggleButton();
-        HoStyle.styleIconButton(btnKeepAwakeRail, "sun");
+        HoStyle.styleLabeledIconButton(btnKeepAwakeRail, "sun", I18n.get("lbl.awake"), 84, 30);
         btnKeepAwakeRail.setToolTipText(I18n.get("tip.screenAwake"));
         btnKeepAwakeRail.setSelected(SettingUtil.keepScreenOn());
         btnKeepAwakeRail.addActionListener(e -> setKeepScreenOnEnabled(btnKeepAwakeRail.isSelected()));
 
         btnDimRail = new JToggleButton();
-        HoStyle.styleIconButton(btnDimRail, "dim");
+        HoStyle.styleLabeledIconButton(btnDimRail, "dim", I18n.get("lbl.dim"), 84, 30);
         btnDimRail.setToolTipText(I18n.get("tip.dimBrightness"));
         btnDimRail.setSelected(SettingUtil.dimScreenOn());
         btnDimRail.addActionListener(e -> setDimScreenOnEnabled(btnDimRail.isSelected()));
 
-        HoStyle.styleIconButton(btnVolumeUp, "volUp");
+        HoStyle.styleLabeledIconButton(btnVolumeUp, "volUp", I18n.get("lbl.volUp"), 84, 30);
         btnVolumeUp.setToolTipText(I18n.get("tip.volumeUp"));
-        HoStyle.styleIconButton(btnVolumeDown, "volDown");
+        HoStyle.styleLabeledIconButton(btnVolumeDown, "volDown", I18n.get("lbl.volDown"), 84, 30);
         btnVolumeDown.setToolTipText(I18n.get("tip.volumeDown"));
-        HoStyle.styleIconButton(btnBack, "back");
+        HoStyle.styleLabeledIconButton(btnBack, "back", I18n.get("lbl.back"), 84, 30);
         btnBack.setToolTipText(I18n.get("tip.back"));
 
         btnHomeRail = new JButton();
-        HoStyle.styleIconButton(btnHomeRail, "home");
+        HoStyle.styleLabeledIconButton(btnHomeRail, "home", I18n.get("lbl.home"), 84, 30);
         btnHomeRail.setToolTipText(I18n.get("tip.home"));
         btnHomeRail.addActionListener(e -> {
             if (hosRemoteDevice != null) {
@@ -2394,7 +2387,7 @@ public class MainForm extends JFrame {
         });
 
         btnRecentRail = new JButton();
-        HoStyle.styleIconButton(btnRecentRail, "recent");
+        HoStyle.styleLabeledIconButton(btnRecentRail, "recent", I18n.get("lbl.recent"), 84, 30);
         btnRecentRail.setToolTipText(I18n.get("tip.recent"));
         btnRecentRail.addActionListener(e -> {
             if (hosRemoteDevice != null) {
@@ -2402,7 +2395,7 @@ public class MainForm extends JFrame {
             }
         });
 
-        HoStyle.styleIconButton(btnPower, "power");
+        HoStyle.styleLabeledIconButton(btnPower, "power", I18n.get("lbl.power"), 84, 30);
         btnPower.setToolTipText(I18n.get("tip.power"));
 
         fpsBadge = new HoStyle.FpsBadge();
