@@ -144,8 +144,6 @@ public class MainForm extends JFrame {
     private long recordStartMillis;
     private JButton btnFullScreenshot;
     private JToggleButton btnRegionScreenshot;
-    private ImageIcon recordIconIdle;
-    private BufferedImage recordIconRed;
     private JPanel topBar;
     private JPanel videoArea;
     private JPanel topLeftStack;
@@ -189,22 +187,32 @@ public class MainForm extends JFrame {
         topBar.setBackground(HoStyle.BAR_BG);
         topBar.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 0, 1, 0, HoStyle.BAR_BORDER),
-                BorderFactory.createEmptyBorder(4, 4, 4, 6)));
-        topBar.setPreferredSize(new Dimension(0, 38));
+                BorderFactory.createEmptyBorder(5, 4, 5, 6)));
+        topBar.setPreferredSize(new Dimension(0, 42));
 
-        btnMenu = new HoStyle.ActionButton(I18n.get("menu"), HoStyle.ActionButton.PLAIN);
-        btnMenu.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 8));
+        btnMenu = new JButton();
+        HoStyle.styleIconOnlyButton(btnMenu, "menu", 40, 28, 22);
 
-        deviceSelectPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        deviceSelectPanel = new JPanel(new GridBagLayout());
         deviceSelectPanel.setOpaque(false);
         cmbSn = new JComboBox();
         cmbSn.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        cmbSn.setPreferredSize(new Dimension(190, 26));
+        cmbSn.setMinimumSize(new Dimension(110, 26));
+        cmbSn.setPreferredSize(new Dimension(170, 26));
+        cmbSn.setMaximumSize(new Dimension(260, 28));
+        GridBagConstraints gc = new GridBagConstraints();
+        gc.gridy = 0;
+        gc.weightx = 1.0;
+        gc.fill = GridBagConstraints.HORIZONTAL;
+        gc.insets = new Insets(0, 0, 0, 6);
+        deviceSelectPanel.add(cmbSn, gc);
+        gc.weightx = 0;
+        gc.fill = GridBagConstraints.NONE;
+        gc.insets = new Insets(0, 0, 0, 0);
         btnRefreshDevice = new JButton();
-        HoStyle.styleLabeledIconButton(btnRefreshDevice, "refresh", I18n.get("lbl.refresh"), 64, 28);
+        HoStyle.styleIconOnlyButton(btnRefreshDevice, "refresh", 40, 28, 22);
         btnRefreshDevice.setToolTipText(I18n.get("btn.refreshDevice"));
-        deviceSelectPanel.add(cmbSn);
-        deviceSelectPanel.add(btnRefreshDevice);
+        deviceSelectPanel.add(btnRefreshDevice, gc);
 
         lblHeaderDevice = new JLabel("");
         lblHeaderDevice.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
@@ -216,38 +224,38 @@ public class MainForm extends JFrame {
         topLeftStack.add(deviceSelectPanel, "idle");
         topLeftStack.add(lblHeaderDevice, "casting");
 
-        JPanel topLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        topLeft.setOpaque(false);
-        topLeft.add(btnMenu);
-        topLeft.add(topLeftStack);
-        topBar.add(topLeft, BorderLayout.WEST);
-
         btnPin = new JToggleButton();
-        HoStyle.styleLabeledIconButton(btnPin, "pin", I18n.get("lbl.pin"), 64, 28);
+        HoStyle.styleIconOnlyButton(btnPin, "pin", 40, 28, 22);
         btnPin.setToolTipText(I18n.get("tip.pinTop"));
 
         btnFullScreen = new JButton();
-        HoStyle.styleLabeledIconButton(btnFullScreen, "fullscreen", I18n.get("lbl.full"), 64, 28);
+        HoStyle.styleIconOnlyButton(btnFullScreen, "fullscreen", 40, 28, 22);
         btnFullScreen.setToolTipText(I18n.get("tip.fullscreen"));
 
         btnEnterScreenCapture = new HoStyle.ActionButton(I18n.get("btn.enterCapture"), HoStyle.ActionButton.ADAPTIVE_CAPTURE);
         btnEnterScreenCapture.setFocusable(true);
 
         btnToggleRail = new JButton();
-        HoStyle.styleLabeledIconButton(btnToggleRail, "collapse", I18n.get("lbl.rail"), 64, 28);
+        HoStyle.styleIconOnlyButton(btnToggleRail, "collapse", 40, 28, 22);
         btnToggleRail.putClientProperty("collapsed", Boolean.FALSE);
         btnToggleRail.setToolTipText(I18n.get("tip.collapseRail"));
 
-        // 组内 6px 紧凑相邻，组间 8px 显式留白：[置顶 全屏] [进入投屏] [折叠]
-        JPanel topRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-        topRight.setOpaque(false);
-        topRight.add(btnPin);
-        topRight.add(btnFullScreen);
-        topRight.add(HoStyle.hstrut(8));
-        topRight.add(btnEnterScreenCapture);
-        topRight.add(HoStyle.hstrut(8));
-        topRight.add(btnToggleRail);
-        topBar.add(topRight, BorderLayout.EAST);
+        // 右侧按钮各占等分权重：富余空间均匀分散成间距，两端对齐不再挤在一起
+        JPanel topBarInner = new JPanel(new GridBagLayout());
+        topBarInner.setOpaque(false);
+        GridBagConstraints tb = new GridBagConstraints();
+        tb.gridy = 0;
+        tb.insets = new Insets(0, 0, 0, 6);
+        topBarInner.add(btnMenu, tb);
+        tb.insets = new Insets(0, 0, 0, 0);
+        topBarInner.add(topLeftStack, tb);
+        tb.insets = new Insets(0, 8, 0, 0);
+        tb.weightx = 1.0;
+        topBarInner.add(btnPin, tb);
+        topBarInner.add(btnFullScreen, tb);
+        topBarInner.add(btnEnterScreenCapture, tb);
+        topBarInner.add(btnToggleRail, tb);
+        topBar.add(topBarInner, BorderLayout.CENTER);
 
         contentPanel.add(topBar, BorderLayout.NORTH);
 
@@ -262,8 +270,8 @@ public class MainForm extends JFrame {
         controlPanel = new JPanel();
         controlPanel.setLayout(new BoxLayout(controlPanel, BoxLayout.Y_AXIS));
         controlPanel.setBackground(HoStyle.BAR_BG);
-        controlPanel.setBorder(BorderFactory.createEmptyBorder(8, 0, 8, 0));
-        controlPanel.setPreferredSize(new Dimension(92, 100));
+        controlPanel.setBorder(BorderFactory.createEmptyBorder(8, 4, 8, 4));
+        controlPanel.setPreferredSize(new Dimension(56, 100));
 
         multiFunctionLabel.setOpaque(true);
         multiFunctionLabel.setBackground(Color.BLACK);
@@ -566,6 +574,7 @@ public class MainForm extends JFrame {
             btnToggleRail.putClientProperty("collapsed", !show);
             contentPanel.revalidate();
             contentPanel.repaint();
+            enforceVideoAspect();
         });
         contentPanel.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
                 .put(KeyStroke.getKeyStroke(KeyEvent.VK_F11, 0), "toggleFullScreen");
@@ -579,6 +588,13 @@ public class MainForm extends JFrame {
         uiSyncTimer.start();
         // 进入后就自动刷新一次设备
         btnRefreshDevice.doClick();
+        // 投屏时锁定窗口比例：用户拖拽改变大小后自动回弹为设备画面长宽比
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                enforceVideoAspect();
+            }
+        });
         // 关闭主窗口前收尾录制，避免 MP4 缺 trailer 损坏
         addWindowListener(new WindowAdapter() {
             @Override
@@ -1039,7 +1055,7 @@ public class MainForm extends JFrame {
 
     private int getWindowChromeHeight() {
         Insets ins = getInsets();
-        int topBarH = topBar != null && topBar.getHeight() > 0 ? topBar.getHeight() : 38;
+        int topBarH = topBar != null && topBar.getHeight() > 0 ? topBar.getHeight() : 42;
         int tipH = lblTip != null && lblTip.isVisible() ? lblTip.getPreferredSize().height : 0;
         int insetsV = ins.top > 0 ? ins.top + ins.bottom : 28;
         return topBarH + tipH + insetsV;
@@ -1078,6 +1094,43 @@ public class MainForm extends JFrame {
         int videoH = Math.min(700, maxBounds.height - 140);
         int videoW = (int) Math.round(videoH * aspectRatio);
         resizeWindowToVideo(videoW, videoH);
+    }
+
+    private long aspectLockSuppressUntil;
+
+    /** 投屏画面比例固定：用户拖拽窗口后，按当前帧宽高比回弹窗口宽度（全屏/最大化除外） */
+    private void enforceVideoAspect() {
+        if (System.currentTimeMillis() < aspectLockSuppressUntil) {
+            return;
+        }
+        if (isFullScreen() || isFrameMaximized()) {
+            return;
+        }
+        BufferedImage current = multiFunctionLabel.getImage();
+        boolean casting = multiFunctionLabel.isScreenCapturingMode();
+        if (current == null && !casting) {
+            return;
+        }
+        double aspect = current != null ? (double) current.getWidth() / current.getHeight() : 1320.0 / 2232.0;
+        if (aspect <= 0 || Double.isNaN(aspect)) {
+            return;
+        }
+        Insets ins = getInsets();
+        int videoH = getHeight() - getWindowChromeHeight();
+        if (videoH < 80) {
+            return;
+        }
+        int railW = controlPanel.isVisible() ? controlPanel.getPreferredSize().width : 0;
+        int rightW = rightBarPanel.isVisible() ? RIGHT_BAR_SIZE + 4 : 0;
+        int wantW = (int) Math.round(videoH * aspect) + railW + rightW
+                + ins.left + ins.right + splitPanel.getDividerSize();
+        if (wantW < 200) {
+            return;
+        }
+        if (Math.abs(wantW - getWidth()) > 2) {
+            aspectLockSuppressUntil = System.currentTimeMillis() + 600;
+            setSize(wantW, getHeight());
+        }
     }
 
     private boolean isFullScreen() {
@@ -2320,14 +2373,6 @@ public class MainForm extends JFrame {
     private void initButtons() {
         btnReboot.setToolTipText(I18n.get("tip.reboot"));
         btnRecord = new JToggleButton();
-        try {
-            BufferedImage recordBase = ImageIO.read(new ByteArrayInputStream(FileUtil.readResourceFileByteArray("pic/Record.png")));
-            recordIconIdle = new ImageIcon(recordBase);
-            recordIconRed = recolorRed(recordBase);
-        } catch (IOException ex) {
-            Log.error(TAG, "load record icon fail", ex);
-        }
-        btnRecord.setIcon(recordIconIdle);
         btnRecord.setToolTipText(I18n.get("tip.record"));
         btnRecord.setEnabled(false);
         btnRecord.addActionListener(btnRecordListener);
@@ -2339,46 +2384,46 @@ public class MainForm extends JFrame {
     private void buildSideRail() {
         controlPanel.removeAll();
 
-        HoStyle.styleLabeledIconButton(btnMouseEvent, "mouse", I18n.get("lbl.mouse"), 84, 30);
+        HoStyle.styleIconOnlyButton(btnMouseEvent, "mouse", 40, 28, 22);
         btnMouseEvent.setToolTipText(I18n.get("tip.mouse"));
-        HoStyle.styleLabeledIconButton(btnFullScreenshot, "camera", I18n.get("lbl.screenshot"), 84, 30);
+        HoStyle.styleIconOnlyButton(btnFullScreenshot, "camera", 40, 28, 22);
         btnFullScreenshot.setToolTipText(I18n.get("tip.fullScreenshot"));
-        HoStyle.styleLabeledIconButton(btnRegionScreenshot, "crop", I18n.get("lbl.region"), 84, 30);
+        HoStyle.styleIconOnlyButton(btnRegionScreenshot, "crop", 40, 28, 22);
         btnRegionScreenshot.setToolTipText(I18n.get("tip.regionScreenshot"));
-        HoStyle.styleLabeledButton(btnRecord, I18n.get("lbl.record"), 84, 30);
+        HoStyle.styleIconOnlyButton(btnRecord, "record", 40, 28, 22);
         btnRecord.setToolTipText(I18n.get("tip.record"));
 
-        HoStyle.styleLabeledIconButton(btnSeeWidget, "layers", I18n.get("lbl.widget"), 84, 30);
+        HoStyle.styleIconOnlyButton(btnSeeWidget, "layers", 40, 28, 22);
         btnSeeWidget.setToolTipText(I18n.get("btn.seeWidget"));
-        HoStyle.styleLabeledIconButton(btnRefreshLayout, "refresh", I18n.get("lbl.layoutRefresh"), 84, 30);
+        HoStyle.styleIconOnlyButton(btnRefreshLayout, "tree", 40, 28, 22);
         btnRefreshLayout.setToolTipText(I18n.get("btn.refreshLayout"));
 
         btnFitRail = new JButton();
-        HoStyle.styleLabeledIconButton(btnFitRail, "fit", I18n.get("lbl.fit"), 84, 30);
+        HoStyle.styleIconOnlyButton(btnFitRail, "fit", 40, 28, 22);
         btnFitRail.setToolTipText(I18n.get("tip.fitWindow"));
         btnFitRail.addActionListener(e -> fitWindowToVideo());
 
         btnKeepAwakeRail = new JToggleButton();
-        HoStyle.styleLabeledIconButton(btnKeepAwakeRail, "sun", I18n.get("lbl.awake"), 84, 30);
+        HoStyle.styleIconOnlyButton(btnKeepAwakeRail, "sun", 40, 28, 22);
         btnKeepAwakeRail.setToolTipText(I18n.get("tip.screenAwake"));
         btnKeepAwakeRail.setSelected(SettingUtil.keepScreenOn());
         btnKeepAwakeRail.addActionListener(e -> setKeepScreenOnEnabled(btnKeepAwakeRail.isSelected()));
 
         btnDimRail = new JToggleButton();
-        HoStyle.styleLabeledIconButton(btnDimRail, "dim", I18n.get("lbl.dim"), 84, 30);
+        HoStyle.styleIconOnlyButton(btnDimRail, "dim", 40, 28, 22);
         btnDimRail.setToolTipText(I18n.get("tip.dimBrightness"));
         btnDimRail.setSelected(SettingUtil.dimScreenOn());
         btnDimRail.addActionListener(e -> setDimScreenOnEnabled(btnDimRail.isSelected()));
 
-        HoStyle.styleLabeledIconButton(btnVolumeUp, "volUp", I18n.get("lbl.volUp"), 84, 30);
+        HoStyle.styleIconOnlyButton(btnVolumeUp, "volUp", 40, 28, 22);
         btnVolumeUp.setToolTipText(I18n.get("tip.volumeUp"));
-        HoStyle.styleLabeledIconButton(btnVolumeDown, "volDown", I18n.get("lbl.volDown"), 84, 30);
+        HoStyle.styleIconOnlyButton(btnVolumeDown, "volDown", 40, 28, 22);
         btnVolumeDown.setToolTipText(I18n.get("tip.volumeDown"));
-        HoStyle.styleLabeledIconButton(btnBack, "back", I18n.get("lbl.back"), 84, 30);
+        HoStyle.styleIconOnlyButton(btnBack, "back", 40, 28, 22);
         btnBack.setToolTipText(I18n.get("tip.back"));
 
         btnHomeRail = new JButton();
-        HoStyle.styleLabeledIconButton(btnHomeRail, "home", I18n.get("lbl.home"), 84, 30);
+        HoStyle.styleIconOnlyButton(btnHomeRail, "home", 40, 28, 22);
         btnHomeRail.setToolTipText(I18n.get("tip.home"));
         btnHomeRail.addActionListener(e -> {
             if (hosRemoteDevice != null) {
@@ -2387,7 +2432,7 @@ public class MainForm extends JFrame {
         });
 
         btnRecentRail = new JButton();
-        HoStyle.styleLabeledIconButton(btnRecentRail, "recent", I18n.get("lbl.recent"), 84, 30);
+        HoStyle.styleIconOnlyButton(btnRecentRail, "recent", 40, 28, 22);
         btnRecentRail.setToolTipText(I18n.get("tip.recent"));
         btnRecentRail.addActionListener(e -> {
             if (hosRemoteDevice != null) {
@@ -2395,7 +2440,7 @@ public class MainForm extends JFrame {
             }
         });
 
-        HoStyle.styleLabeledIconButton(btnPower, "power", I18n.get("lbl.power"), 84, 30);
+        HoStyle.styleIconOnlyButton(btnPower, "power", 40, 28, 22);
         btnPower.setToolTipText(I18n.get("tip.power"));
 
         fpsBadge = new HoStyle.FpsBadge();
@@ -2403,9 +2448,9 @@ public class MainForm extends JFrame {
 
         // 统一节奏：组内 4px，组间 8px + 分隔线 + 8px，按功能分组
         controlPanel.add(fpsBadge);
-        controlPanel.add(HoStyle.vstrut(8));
+        controlPanel.add(HoStyle.vstrut(6));
         controlPanel.add(HoStyle.divider());
-        controlPanel.add(HoStyle.vstrut(8));
+        controlPanel.add(HoStyle.vstrut(6));
         controlPanel.add(btnMouseEvent);
         controlPanel.add(HoStyle.vstrut(4));
         controlPanel.add(btnFullScreenshot);
@@ -2413,69 +2458,39 @@ public class MainForm extends JFrame {
         controlPanel.add(btnRegionScreenshot);
         controlPanel.add(HoStyle.vstrut(4));
         controlPanel.add(btnRecord);
-        controlPanel.add(HoStyle.vstrut(8));
+        controlPanel.add(HoStyle.vstrut(6));
         controlPanel.add(HoStyle.divider());
-        controlPanel.add(HoStyle.vstrut(8));
+        controlPanel.add(HoStyle.vstrut(6));
         controlPanel.add(btnSeeWidget);
         controlPanel.add(HoStyle.vstrut(4));
         controlPanel.add(btnRefreshLayout);
         controlPanel.add(HoStyle.vstrut(4));
         controlPanel.add(btnFitRail);
-        controlPanel.add(HoStyle.vstrut(8));
+        controlPanel.add(HoStyle.vstrut(6));
         controlPanel.add(HoStyle.divider());
-        controlPanel.add(HoStyle.vstrut(8));
+        controlPanel.add(HoStyle.vstrut(6));
         controlPanel.add(btnKeepAwakeRail);
         controlPanel.add(HoStyle.vstrut(4));
         controlPanel.add(btnDimRail);
-        controlPanel.add(HoStyle.vstrut(8));
+        controlPanel.add(HoStyle.vstrut(6));
         controlPanel.add(HoStyle.divider());
-        controlPanel.add(HoStyle.vstrut(8));
+        controlPanel.add(HoStyle.vstrut(6));
         controlPanel.add(btnVolumeUp);
         controlPanel.add(HoStyle.vstrut(4));
         controlPanel.add(btnVolumeDown);
-        controlPanel.add(HoStyle.vstrut(8));
+        controlPanel.add(HoStyle.vstrut(6));
         controlPanel.add(HoStyle.divider());
-        controlPanel.add(HoStyle.vstrut(8));
+        controlPanel.add(HoStyle.vstrut(6));
         controlPanel.add(btnBack);
         controlPanel.add(HoStyle.vstrut(4));
         controlPanel.add(btnHomeRail);
         controlPanel.add(HoStyle.vstrut(4));
         controlPanel.add(btnRecentRail);
-        controlPanel.add(HoStyle.vstrut(8));
+        controlPanel.add(HoStyle.vstrut(6));
         controlPanel.add(HoStyle.divider());
-        controlPanel.add(HoStyle.vstrut(8));
+        controlPanel.add(HoStyle.vstrut(6));
         controlPanel.add(btnPower);
         controlPanel.add(Box.createVerticalGlue());
-    }
-
-    /** 录制中图标:红色摄像机+下方叠加mm:ss计时,保持30x30按钮尺寸 */
-    private ImageIcon buildRecordingIcon(long sec) {
-        BufferedImage img = new BufferedImage(30, 30, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = img.createGraphics();
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        g.drawImage(recordIconRed, 6, 1, null);
-        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 9));
-        g.setColor(Color.RED);
-        String time = String.format("%02d:%02d", sec / 60, sec % 60);
-        FontMetrics metrics = g.getFontMetrics();
-        g.drawString(time, (30 - metrics.stringWidth(time)) / 2, 28);
-        g.dispose();
-        return new ImageIcon(img);
-    }
-
-    private BufferedImage recolorRed(BufferedImage src) {
-        BufferedImage out = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_ARGB);
-        int redRgb = Color.RED.getRGB() & 0x00FFFFFF;
-        for (int y = 0; y < src.getHeight(); y++) {
-            for (int x = 0; x < src.getWidth(); x++) {
-                int alpha = (src.getRGB(x, y) >>> 24) & 0xFF;
-                if (alpha > 0) {
-                    out.setRGB(x, y, (alpha << 24) | redRgb);
-                }
-            }
-        }
-        return out;
     }
 
     private void initScreenshotButtons() {
@@ -2599,7 +2614,7 @@ public class MainForm extends JFrame {
         menuItemKeepScreenOn.setText(I18n.get("menu.keepScreenOn"));
         menuItemDimScreenOn.setText(I18n.get("menu.dimScreenOn"));
         menuItemReboot.setText(I18n.get("menu.reboot"));
-        btnMenu.setText(I18n.get("menu"));
+        btnMenu.setToolTipText(I18n.get("menu"));
         btnPin.setToolTipText(I18n.get("tip.pinTop"));
         btnFullScreen.setToolTipText(I18n.get("tip.fullscreen"));
         btnToggleRail.setToolTipText(I18n.get("tip.collapseRail"));
@@ -2617,6 +2632,8 @@ public class MainForm extends JFrame {
             btnRecord.setToolTipText(I18n.get("tip.record"));
         }
         multiFunctionLabel.refreshTipMessage();
+        // 侧栏按钮文字由边框绘制,applyTo 不覆盖,需按新语言重建
+        buildSideRail();
         contentPanel.revalidate();
         contentPanel.repaint();
     }
@@ -2652,11 +2669,9 @@ public class MainForm extends JFrame {
         if (recordTimer != null) {
             recordTimer.stop();
         }
-        btnRecord.setIcon(buildRecordingIcon(0));
         btnRecord.setToolTipText(I18n.format("record.stop.time", 0, 0));
         recordTimer = new javax.swing.Timer(1000, ev -> {
             long sec = (System.currentTimeMillis() - recordStartMillis) / 1000;
-            btnRecord.setIcon(buildRecordingIcon(sec));
             btnRecord.setToolTipText(I18n.format("record.stop.time", sec / 60, sec % 60));
         });
         recordTimer.start();
@@ -2675,7 +2690,6 @@ public class MainForm extends JFrame {
             recordTimer.stop();
             recordTimer = null;
         }
-        btnRecord.setIcon(recordIconIdle);
         btnRecord.setToolTipText(I18n.get("tip.record"));
         btnRecord.setSelected(false);
         String msg;
